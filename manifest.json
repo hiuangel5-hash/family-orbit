@@ -1,0 +1,9 @@
+{
+  "name": "Family Orbit",
+  "short_name": "Family Orbit",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FAF6F0",
+  "theme_color": "#3E6259"
+}

@@ -1,0 +1,1170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family Orbit</title>
+<meta name="description" content="A shared family activity planner with per-person colors, month/week/day views, and reminders." />
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#3E6259">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A7%AD%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%233E6259'/%3E%3Ctext x='50' y='68' font-size='58' text-anchor='middle'%3E%F0%9F%A7%AD%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<style>
+  :root{
+    --bg:#FAF6F0; --surface:#FFFFFF; --surface-alt:#F1EAE0; --surface-raised:#FFFFFF;
+    --ink:#2B2620; --ink-soft:#6B6255; --ink-faint:#9A9081;
+    --border:#E4DBCB; --border-soft:#EEE7DA;
+    --accent:#3E6259; --accent-ink:#F4F8F6; --accent-soft:#DCE9E4; --accent-soft-ink:#234139;
+    --danger:#B3432E; --danger-soft:#F6DFD8;
+    --success:#3E7A4E; --success-soft:#DCEFE1;
+    --shadow: 0 1px 2px rgba(43,38,32,.06), 0 8px 24px rgba(43,38,32,.08);
+    --shadow-lg: 0 12px 40px rgba(43,38,32,.18);
+    --radius-s:8px; --radius-m:14px; --radius-l:20px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#1B1A17; --surface:#242220; --surface-alt:#2D2A26; --surface-raised:#2A2724;
+      --ink:#F1EAE0; --ink-soft:#B8AD9C; --ink-faint:#7D7466;
+      --border:#3A362F; --border-soft:#302C27;
+      --accent:#7FB5A8; --accent-ink:#132420; --accent-soft:#243430; --accent-soft-ink:#BFE3D8;
+      --danger:#E29581; --danger-soft:#3C231C;
+      --success:#82C99A; --success-soft:#1E3327;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+      --shadow-lg: 0 12px 40px rgba(0,0,0,.5);
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#1B1A17; --surface:#242220; --surface-alt:#2D2A26; --surface-raised:#2A2724;
+    --ink:#F1EAE0; --ink-soft:#B8AD9C; --ink-faint:#7D7466;
+    --border:#3A362F; --border-soft:#302C27;
+    --accent:#7FB5A8; --accent-ink:#132420; --accent-soft:#243430; --accent-soft-ink:#BFE3D8;
+    --danger:#E29581; --danger-soft:#3C231C;
+    --success:#82C99A; --success-soft:#1E3327;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+    --shadow-lg: 0 12px 40px rgba(0,0,0,.5);
+  }
+
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:'Manrope',ui-sans-serif,system-ui,sans-serif;
+    font-size:14px; line-height:1.45;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3{font-family:'Fraunces',ui-serif,Georgia,serif; text-wrap:balance; margin:0;}
+  button{font-family:inherit; font-size:inherit; color:inherit;}
+  input,select,textarea{font-family:inherit; font-size:inherit; color:inherit;}
+  ::selection{background:var(--accent-soft); color:var(--accent-soft-ink);}
+  .tabular{font-variant-numeric:tabular-nums;}
+
+  a{color:var(--accent);}
+
+  #app{min-height:100vh; display:flex; flex-direction:column;}
+
+  /* ---------- Topbar ---------- */
+  .topbar{
+    display:flex; align-items:center; gap:14px; padding:12px 20px;
+    border-bottom:1px solid var(--border); background:var(--surface);
+    position:sticky; top:0; z-index:20;
+  }
+  .brand{display:flex; align-items:baseline; gap:8px; margin-right:auto;}
+  .brand-mark{font-size:22px;}
+  .brand h1{font-size:21px; font-weight:600; letter-spacing:.2px;}
+  .brand small{color:var(--ink-faint); font-size:11px; text-transform:uppercase; letter-spacing:.08em; display:none;}
+  @media (min-width:720px){ .brand small{display:inline;} }
+
+  .seg{display:flex; background:var(--surface-alt); border-radius:999px; padding:3px; gap:2px;}
+  .seg button{
+    border:none; background:transparent; padding:7px 13px; border-radius:999px; cursor:pointer;
+    font-weight:600; color:var(--ink-soft); font-size:13px;
+  }
+  .seg button.active{background:var(--surface); color:var(--ink); box-shadow:var(--shadow);}
+
+  .icon-btn{
+    border:1px solid var(--border); background:var(--surface); width:34px; height:34px; border-radius:10px;
+    cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:16px;
+  }
+  .icon-btn:hover{background:var(--surface-alt);}
+
+  .btn{
+    border:1px solid var(--border); background:var(--surface); padding:9px 14px; border-radius:10px;
+    cursor:pointer; font-weight:700; display:inline-flex; align-items:center; gap:6px; white-space:nowrap;
+  }
+  .btn:hover{background:var(--surface-alt);}
+  .btn.primary{background:var(--accent); color:var(--accent-ink); border-color:var(--accent);}
+  .btn.primary:hover{filter:brightness(1.06);}
+  .btn.danger{background:var(--danger-soft); color:var(--danger); border-color:var(--danger-soft);}
+  .btn.ghost{background:transparent; border-color:transparent;}
+  .btn.small{padding:6px 10px; font-size:12.5px; border-radius:8px;}
+  .btn:disabled{opacity:.5; cursor:not-allowed;}
+
+  .datebar{display:flex; align-items:center; gap:8px;}
+  .datebar .label{font-weight:700; min-width:150px; text-align:center; font-size:14.5px;}
+  @media (max-width:640px){ .datebar .label{min-width:0;} .brand h1{font-size:18px;} }
+
+  /* ---------- Layout ---------- */
+  .layout{display:flex; flex:1; min-height:0;}
+  .sidebar{
+    width:280px; flex:none; border-right:1px solid var(--border); background:var(--surface);
+    padding:18px 16px 90px; overflow-y:auto;
+  }
+  .main{flex:1; min-width:0; padding:18px 20px 100px; overflow-y:auto;}
+  @media (max-width:900px){
+    .layout{flex-direction:column;}
+    .sidebar{width:auto; border-right:none; border-bottom:1px solid var(--border); order:2; padding-bottom:24px;}
+    .main{order:1; padding-bottom:24px;}
+  }
+
+  .side-section{margin-bottom:22px;}
+  .side-h{display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;}
+  .side-h h2{font-size:13px; text-transform:uppercase; letter-spacing:.07em; color:var(--ink-faint); font-family:'Manrope'; font-weight:800;}
+
+  .member-row{
+    display:flex; align-items:center; gap:9px; padding:7px 8px; border-radius:10px; cursor:pointer;
+  }
+  .member-row:hover{background:var(--surface-alt);}
+  .member-row .name{font-weight:700; flex:1;}
+  .member-row .tag{font-size:11px; color:var(--ink-faint); font-weight:600;}
+  .dot{width:13px; height:13px; border-radius:50%; flex:none; box-shadow: inset 0 0 0 1.5px rgba(0,0,0,.08);}
+
+  .member-edit{
+    background:var(--surface-alt); border-radius:12px; padding:12px; margin:6px 0 10px;
+    display:flex; flex-direction:column; gap:10px;
+  }
+  .field label{display:block; font-size:11.5px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-faint); margin-bottom:5px;}
+  .field input[type=text], .field input[type=date], .field input[type=time], .field textarea, .field select{
+    width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:9px; background:var(--surface); color:var(--ink);
+  }
+  .field input:focus, .field textarea:focus, .field select:focus{outline:2px solid var(--accent); outline-offset:1px;}
+  .checkline{display:flex; align-items:center; gap:7px; font-weight:600; font-size:13px;}
+  .swatches{display:flex; flex-wrap:wrap; gap:7px;}
+  .swatch{
+    width:24px; height:24px; border-radius:50%; cursor:pointer; border:2px solid transparent;
+  }
+  .swatch.selected{border-color:var(--ink); box-shadow:0 0 0 2px var(--surface);}
+  .row-actions{display:flex; gap:8px; justify-content:flex-end;}
+
+  .colorpair{display:flex; flex-direction:column; gap:10px;}
+  .colorpair .cp-row{display:flex; align-items:center; gap:8px;}
+  .colorpair .cp-row .badge-preview{margin-right:2px;}
+
+  .upcoming-item{
+    display:flex; gap:9px; align-items:flex-start; padding:8px; border-radius:10px;
+  }
+  .upcoming-item + .upcoming-item{border-top:1px solid var(--border-soft);}
+  .upcoming-item .when{font-size:11.5px; color:var(--ink-faint); font-weight:700;}
+  .upcoming-item .t{font-weight:700; font-size:13.5px;}
+  .empty-hint{color:var(--ink-faint); font-size:12.5px; padding:6px 2px;}
+
+  .notif-btn{width:100%; justify-content:center; margin-bottom:14px;}
+
+  .wish-card{
+    background:var(--surface-alt); border-radius:12px; padding:10px 11px; margin-bottom:8px; cursor:pointer;
+  }
+  .wish-card:hover{filter:brightness(0.98);}
+  .wish-card .t{font-weight:700; font-size:13.5px;}
+  .wish-card .meta{font-size:11.5px; color:var(--ink-faint); margin-top:2px;}
+
+  /* ---------- badges (dot / kids / family / cluster) ---------- */
+  .badge{display:inline-flex; align-items:center; gap:3px; flex:none;}
+  .b-dot{width:12px; height:12px; border-radius:50%;}
+  .b-kids{position:relative; width:18px; height:12px;}
+  .b-kids .b-dot{position:absolute; width:11px; height:11px; top:0.5px;}
+  .b-kids .b-dot:first-child{left:0;}
+  .b-kids .b-dot:last-child{left:7px; opacity:.85;}
+  .b-family{width:14px; height:14px; border-radius:50%; box-shadow:0 0 0 2px var(--surface), 0 0 0 3.5px currentColor;}
+  .b-cluster{display:flex;}
+  .b-cluster .b-dot{width:10px; height:10px; margin-left:-4px; box-shadow:0 0 0 1.5px var(--surface);}
+  .b-cluster .b-dot:first-child{margin-left:0;}
+
+  /* ---------- Calendar: Month ---------- */
+  .month-grid{border:1px solid var(--border); border-radius:var(--radius-m); overflow:hidden; background:var(--border);
+    display:grid; grid-template-columns:repeat(7,1fr); gap:1px;}
+  .month-dow{background:var(--surface-alt); padding:8px 8px; font-size:11px; font-weight:800; color:var(--ink-faint); text-transform:uppercase; letter-spacing:.06em;}
+  .month-cell{background:var(--surface); min-height:96px; padding:6px; display:flex; flex-direction:column; gap:4px; cursor:pointer;}
+  .month-cell:hover{background:var(--surface-alt);}
+  .month-cell.other{background:var(--bg); color:var(--ink-faint);}
+  .month-cell .num{font-weight:700; font-size:12.5px; align-self:flex-start; padding:2px 6px; border-radius:999px;}
+  .month-cell.today .num{background:var(--accent); color:var(--accent-ink);}
+  .month-cell.day-complete{background:var(--success-soft);}
+  .month-cell.day-complete.other{background:var(--success-soft); opacity:.6;}
+  .chip{
+    display:flex; align-items:center; gap:5px; font-size:11px; font-weight:700; padding:3px 6px; border-radius:7px;
+    background:var(--surface-alt); text-align:left; cursor:pointer; overflow:hidden;
+  }
+  .chip .txt{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .chip.chip-finished{opacity:.55;}
+  .chip.chip-absent .txt{text-decoration:line-through;}
+  .more-link{font-size:10.5px; color:var(--ink-faint); font-weight:700; padding-left:6px;}
+  @media (max-width:640px){ .month-cell{min-height:64px;} .chip .txt{display:none;} .chip{justify-content:center; padding:4px;} }
+
+  /* ---------- Agenda (week/day) ---------- */
+  .agenda-cols{display:grid; gap:12px;}
+  .agenda-cols.week{grid-template-columns:repeat(7,1fr);}
+  @media (max-width:900px){ .agenda-cols.week{grid-template-columns:1fr; gap:16px;} }
+  .agenda-col-head{display:flex; align-items:baseline; gap:6px; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid var(--border);}
+  .agenda-col-head .dow{font-size:11px; font-weight:800; text-transform:uppercase; color:var(--ink-faint);}
+  .agenda-col-head .dnum{font-family:'Fraunces'; font-weight:600; font-size:19px;}
+  .agenda-col-head.today .dnum{color:var(--accent);}
+  .agenda-empty{color:var(--ink-faint); font-size:12px; padding:6px 2px;}
+
+  .act-card{
+    background:var(--surface); border:1px solid var(--border); border-left:4px solid var(--accent);
+    border-radius:10px; padding:9px 10px; margin-bottom:8px; cursor:pointer;
+  }
+  .act-card:hover{box-shadow:var(--shadow);}
+  .act-card-top{display:flex; align-items:flex-start; justify-content:space-between; gap:8px;}
+  .act-card .time{font-size:11.5px; font-weight:800; color:var(--ink-soft);}
+  .act-card .title{font-weight:700; font-size:14px; margin-top:1px;}
+  .act-card .sub{font-size:11.5px; color:var(--ink-faint); margin-top:3px; display:flex; align-items:center; gap:5px; flex-wrap:wrap;}
+  .act-card .people{display:flex; gap:4px; margin-top:6px;}
+  .act-card.act-finished{background:var(--success-soft); opacity:.75;}
+  .act-card.act-absent{opacity:.65;}
+  .act-card.act-absent .title{text-decoration:line-through;}
+  .outcome-actions{display:flex; gap:4px; flex:none;}
+  .outcome-btn{
+    width:25px; height:25px; border-radius:7px; border:1px solid var(--border); background:var(--surface);
+    cursor:pointer; font-size:13px; line-height:1; color:var(--ink-faint); display:flex; align-items:center; justify-content:center;
+  }
+  .outcome-btn:hover{background:var(--surface-alt);}
+  .outcome-btn.active-finished{background:var(--success-soft); border-color:var(--success); color:var(--success);}
+  .outcome-btn.active-absent{background:var(--danger-soft); border-color:var(--danger); color:var(--danger);}
+
+  .day-agenda .act-card{padding:13px 14px;}
+  .day-agenda .act-card .title{font-size:16px;}
+
+  /* ---------- Modal ---------- */
+  .overlay{
+    position:fixed; inset:0; background:rgba(20,17,12,.45); display:flex; align-items:flex-end; justify-content:center;
+    z-index:100; opacity:0; pointer-events:none; transition:opacity .15s ease;
+  }
+  .overlay.open{opacity:1; pointer-events:auto;}
+  @media (min-width:720px){ .overlay{align-items:center;} }
+  .modal{
+    background:var(--surface); width:100%; max-width:520px; max-height:88vh; overflow-y:auto;
+    border-radius:20px 20px 0 0; padding:20px 20px 24px; box-shadow:var(--shadow-lg);
+    transform:translateY(16px); transition:transform .15s ease;
+  }
+  .overlay.open .modal{transform:translateY(0);}
+  @media (min-width:720px){ .modal{border-radius:var(--radius-l);} }
+  .modal-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;}
+  .modal-head h2{font-size:19px; font-weight:600;}
+  .field{margin-bottom:14px;}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+  .status-toggle{display:flex; background:var(--surface-alt); border-radius:10px; padding:3px; gap:2px;}
+  .status-toggle button{flex:1; border:none; background:transparent; padding:9px; border-radius:8px; font-weight:700; cursor:pointer; color:var(--ink-soft);}
+  .status-toggle button.active{background:var(--surface); color:var(--ink); box-shadow:var(--shadow);}
+  .people-picker{display:flex; flex-wrap:wrap; gap:7px;}
+  .person-chip{
+    display:flex; align-items:center; gap:6px; padding:6px 11px 6px 8px; border-radius:999px; border:1.5px solid var(--border);
+    cursor:pointer; font-weight:700; font-size:12.5px; background:var(--surface);
+  }
+  .person-chip.selected{border-color:var(--chip-c, var(--accent)); background:var(--chip-bg, var(--accent-soft));}
+  .preview-row{display:flex; align-items:center; gap:8px; padding:9px 10px; background:var(--surface-alt); border-radius:10px; font-weight:700; font-size:13px;}
+  .reminder-opts{display:flex; flex-wrap:wrap; gap:8px;}
+  .reminder-opts label{
+    display:flex; align-items:center; gap:6px; border:1px solid var(--border); padding:7px 11px; border-radius:999px; font-weight:600; font-size:12.5px; cursor:pointer;
+  }
+  .reminder-opts input:checked + span{font-weight:800;}
+  .hint{font-size:11.5px; color:var(--ink-faint); margin-top:5px;}
+  .modal-actions{display:flex; gap:10px; margin-top:18px;}
+  .modal-actions .btn{flex:1; justify-content:center;}
+
+  input[list]::-webkit-calendar-picker-indicator{display:none;}
+
+  .toast-wrap{position:fixed; top:14px; right:14px; z-index:200; display:flex; flex-direction:column; gap:8px; max-width:300px;}
+  .toast{background:var(--ink); color:var(--bg); padding:11px 14px; border-radius:10px; font-size:13px; font-weight:600; box-shadow:var(--shadow-lg); display:flex; gap:8px; align-items:flex-start;}
+
+  .fab{
+    display:none; position:fixed; right:18px; bottom:18px; z-index:30; border-radius:999px; width:56px; height:56px;
+    background:var(--accent); color:var(--accent-ink); border:none; font-size:26px; box-shadow:var(--shadow-lg); cursor:pointer;
+  }
+  @media (max-width:900px){ .fab{display:flex; align-items:center; justify-content:center;} .header-add{display:none;} }
+
+  .scroll-x{overflow-x:auto;}
+  [hidden]{display:none !important;}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div class="topbar">
+    <div class="brand">
+      <span class="brand-mark">🧭</span>
+      <h1>Family Orbit</h1>
+      <small>shared planner</small>
+    </div>
+    <div class="datebar">
+      <button class="icon-btn" id="navPrev" aria-label="Previous">‹</button>
+      <button class="btn small" id="navToday">Today</button>
+      <div class="label tabular" id="dateLabel">—</div>
+      <button class="icon-btn" id="navNext" aria-label="Next">›</button>
+    </div>
+    <div class="seg" id="viewSeg">
+      <button data-view="month">Month</button>
+      <button data-view="week">Week</button>
+      <button data-view="day">Day</button>
+    </div>
+    <button class="btn primary header-add" id="addActivityBtn">+ Activity</button>
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="side-section">
+        <button class="btn notif-btn" id="notifBtn">🔔 Enable reminders</button>
+      </div>
+
+      <div class="side-section">
+        <div class="side-h"><h2>Upcoming</h2></div>
+        <div id="upcomingList"></div>
+      </div>
+
+      <div class="side-section">
+        <div class="side-h"><h2>Family</h2><button class="icon-btn" id="addMemberBtn" aria-label="Add family member">+</button></div>
+        <div id="memberList"></div>
+        <div id="memberEditSlot"></div>
+      </div>
+
+      <div class="side-section">
+        <div class="side-h"><h2>Group colors</h2></div>
+        <div class="colorpair" id="groupColors"></div>
+      </div>
+
+      <div class="side-section">
+        <div class="side-h"><h2>Wishlist <span style="font-weight:600;text-transform:none;letter-spacing:0;">— not signed up yet</span></h2>
+          <button class="icon-btn" id="addWishBtn" aria-label="Add to wishlist">+</button>
+        </div>
+        <div id="wishlistList"></div>
+      </div>
+    </aside>
+
+    <main class="main" id="mainView"></main>
+  </div>
+
+  <button class="fab" id="fabAdd" aria-label="Add activity">+</button>
+</div>
+
+<div class="overlay" id="modalOverlay">
+  <div class="modal" id="modalBody"></div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<datalist id="titleSuggestions"></datalist>
+<datalist id="locationSuggestions"></datalist>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------------- Firebase config ----------------
+  // Paste the config object Firebase gives you when you register a Web app
+  // (Firebase console → Project settings → Your apps → Web app → SDK setup and configuration).
+  // It looks like: { apiKey: "AIza...", authDomain: "xxx.firebaseapp.com", projectId: "xxx", ... }
+  var FIREBASE_CONFIG = {
+    apiKey: "AIzaSyCaOE9x9cOPmC3Eiw2xYWhz4nQMJsMNLEo",
+    authDomain: "family-orbit-4ce5a.firebaseapp.com",
+    projectId: "family-orbit-4ce5a",
+    storageBucket: "family-orbit-4ce5a.firebasestorage.app",
+    messagingSenderId: "404972770546",
+    appId: "1:404972770546:web:8cb2283db5faa6363d6c6b"
+  };
+
+  // ---------------- Palette ----------------
+  var PALETTE = [
+    {key:"coral",  name:"Coral",  light:{bg:"#F3D9CE",fg:"#7A2E12",dot:"#E8734A"}, dark:{bg:"#4A2A1E",fg:"#F6C7AE",dot:"#F0916A"}},
+    {key:"amber",  name:"Amber",  light:{bg:"#F5E3B3",fg:"#7A5B06",dot:"#DDA426"}, dark:{bg:"#4A3C13",fg:"#F3D888",dot:"#E8BB4E"}},
+    {key:"olive",  name:"Olive",  light:{bg:"#E3E6C2",fg:"#4B5320",dot:"#8B9A3D"}, dark:{bg:"#363B1C",fg:"#D8DEAA",dot:"#A6B85C"}},
+    {key:"teal",   name:"Teal",   light:{bg:"#CFE8E1",fg:"#0F4A40",dot:"#2E8C77"}, dark:{bg:"#17332D",fg:"#A9DCCE",dot:"#4FAE96"}},
+    {key:"sky",    name:"Sky",    light:{bg:"#D2E4F3",fg:"#14406B",dot:"#3E85C4"}, dark:{bg:"#1B3049",fg:"#AFD2F0",dot:"#5E9FD6"}},
+    {key:"indigo", name:"Indigo", light:{bg:"#DBDBF3",fg:"#2E2C77",dot:"#5C58B8"}, dark:{bg:"#26244A",fg:"#C4C2ED",dot:"#7A76CC"}},
+    {key:"plum",   name:"Plum",   light:{bg:"#EAD3E8",fg:"#5C1B57",dot:"#A2489B"}, dark:{bg:"#3B1E3A",fg:"#E3B9DF",dot:"#BD6BB6"}},
+    {key:"rose",   name:"Rose",   light:{bg:"#F3D3DE",fg:"#7A1638",dot:"#C64571"}, dark:{bg:"#40202B",fg:"#F0B9CB",dot:"#D66D8F"}},
+    {key:"denim",  name:"Denim",  light:{bg:"#D6DEE8",fg:"#253244",dot:"#5A7392"}, dark:{bg:"#26313D",fg:"#C3D2E0",dot:"#7C97AF"}},
+    {key:"forest", name:"Forest", light:{bg:"#D6E7D2",fg:"#234A1B",dot:"#4C8A3D"}, dark:{bg:"#223420",fg:"#BFE0B6",dot:"#6FAE5E"}},
+    {key:"sunshine",name:"Sunshine",light:{bg:"#FBEBA3",fg:"#5B4300",dot:"#D9A400"}, dark:{bg:"#453510",fg:"#F4DE93",dot:"#E0B23A"}},
+    {key:"midnight",name:"Midnight",light:{bg:"#DDE1E6",fg:"#1B2733",dot:"#33475C"}, dark:{bg:"#232B33",fg:"#C9D3DC",dot:"#5C7690"}}
+  ];
+  var PMAP = {}; PALETTE.forEach(function(p){ PMAP[p.key]=p; });
+  function isDark(){
+    var t = document.documentElement.getAttribute('data-theme');
+    if (t === 'dark') return true;
+    if (t === 'light') return false;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  function swatch(key){
+    var p = PMAP[key] || PALETTE[0];
+    return isDark() ? p.dark : p.light;
+  }
+
+  var REMINDER_OPTS = [60,45,30,15];
+  var WEEKDAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+  var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  var DEFAULT_TITLES = ["Football","Swimming","Piano lesson","Dance class","Birthday party","Doctor appointment","Playdate","School event","Family outing","Gymnastics","Tennis","Art class"];
+
+  // ---------------- State ----------------
+  var state = {
+    members: [],
+    activities: [],
+    settings: {kids:"sunshine", family:"midnight"},
+    view: "month",
+    cursor: startOfDay(new Date()),
+    editingMemberId: null,
+    notifiedKeys: {},
+    dbErr: false
+  };
+
+  function uid(){ return Math.random().toString(36).slice(2,10) + Date.now().toString(36); }
+  function startOfDay(d){ var x=new Date(d); x.setHours(0,0,0,0); return x; }
+  function fmtDateKey(d){ var y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0'); return y+"-"+m+"-"+day; }
+  function parseDateKey(k){ var parts=k.split("-").map(Number); return new Date(parts[0],parts[1]-1,parts[2]); }
+  function addDays(d,n){ var x=new Date(d); x.setDate(x.getDate()+n); return x; }
+  function isSameDay(a,b){ return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate(); }
+  function mondayStart(d){ var x=startOfDay(d); var dow=(x.getDay()+6)%7; return addDays(x,-dow); }
+  function fmtTime(t){ if(!t) return ""; var p=t.split(":"); var h=parseInt(p[0],10),m=p[1]; var am=h<12; var hh=h%12; if(hh===0)hh=12; return hh+":"+m+" "+(am?"am":"pm"); }
+  function escapeHtml(s){ return String(s==null?"":s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+
+  function memberById(id){ return state.members.find(function(m){return m.id===id;}); }
+  function kidIds(){ return state.members.filter(function(m){return m.isKid;}).map(function(m){return m.id;}); }
+  function allIds(){ return state.members.map(function(m){return m.id;}); }
+  function sameSet(a,b){ if(a.length!==b.length) return false; var s=new Set(a); for(var i=0;i<b.length;i++){ if(!s.has(b[i])) return false;} return true; }
+
+  function badgeFor(participantIds, size){
+    size = size || 12;
+    var ids = (participantIds||[]).filter(function(id){ return memberById(id); });
+    if (ids.length === 0){
+      return '<span class="badge"><span class="b-dot" style="width:'+size+'px;height:'+size+'px;background:var(--border)"></span></span>';
+    }
+    if (ids.length === 1){
+      var m = memberById(ids[0]);
+      var c = swatch(m.color).dot;
+      return '<span class="badge"><span class="b-dot" style="width:'+size+'px;height:'+size+'px;background:'+c+'"></span></span>';
+    }
+    var kids = kidIds();
+    if (kids.length>=2 && sameSet(ids, kids)){
+      var kc = swatch(state.settings.kids).dot;
+      return '<span class="badge b-kids" title="Kids together"><span class="b-dot" style="background:'+kc+'"></span><span class="b-dot" style="background:'+kc+'"></span></span>';
+    }
+    var all = allIds();
+    if (all.length>=2 && sameSet(ids, all)){
+      var fc = swatch(state.settings.family).dot;
+      return '<span class="badge b-family" style="background:'+fc+'; color:'+fc+'" title="Family together"></span>';
+    }
+    var shown = ids.slice(0,4);
+    var html = '<span class="badge b-cluster" title="'+escapeHtml(shown.map(function(id){var mm=memberById(id); return mm?mm.name:'';}).join(', '))+'">';
+    shown.forEach(function(id){
+      var mm = memberById(id);
+      html += '<span class="b-dot" style="background:'+swatch(mm.color).dot+'"></span>';
+    });
+    html += '</span>';
+    return html;
+  }
+
+  function labelFor(participantIds){
+    var ids = (participantIds||[]).filter(function(id){ return memberById(id); });
+    if (ids.length===0) return "No one yet";
+    if (ids.length===1) return memberById(ids[0]).name;
+    var kids = kidIds();
+    if (kids.length>=2 && sameSet(ids, kids)) return "Kids together";
+    var all = allIds();
+    if (all.length>=2 && sameSet(ids, all)) return "Family together";
+    return ids.map(function(id){ return memberById(id).name; }).join(", ");
+  }
+
+  // ---------------- DB wiring ----------------
+  var db = null;
+  var unsub = [];
+
+  async function initDb(){
+    try{
+      if (!window.firebase || !FIREBASE_CONFIG.apiKey || FIREBASE_CONFIG.apiKey.indexOf("REPLACE")===0){
+        throw new Error("Firebase isn't configured yet — see FIREBASE_CONFIG at the top of the script.");
+      }
+      firebase.initializeApp(FIREBASE_CONFIG);
+      await firebase.auth().signInAnonymously();
+      db = firebase.firestore();
+    }catch(e){ db = null; console.error(e); }
+    if (!db){
+      state.dbErr = true;
+      renderAll();
+      toast("Couldn't connect to the shared calendar. Check your internet connection and try reloading.");
+      return;
+    }
+    unsub.push(db.collection("members").orderBy("order","asc").onSnapshot(function(snap){
+      state.members = snap.docs.map(function(d){ var v=d.data(); return {id:d.id,name:v.name,color:v.color,isKid:!!v.isKid,order:v.order||0}; });
+      renderAll();
+    }, function(e){ console.error("members", e); }));
+
+    unsub.push(db.collection("activities").orderBy("date","asc").onSnapshot(function(snap){
+      state.activities = snap.docs.map(function(d){ var v=d.data(); return Object.assign({id:d.id}, v); });
+      renderAll();
+    }, function(e){ console.error("activities", e); }));
+
+    unsub.push(db.doc("settings/colors").onSnapshot(function(snap){
+      if (snap.exists){
+        var v = snap.data();
+        state.settings.kids = v.kids || "sunshine";
+        state.settings.family = v.family || "midnight";
+      }
+      renderGroupColors();
+    }, function(e){ console.error("settings", e); }));
+  }
+
+  // ---------------- Rendering ----------------
+  function renderAll(){
+    renderMembers();
+    renderGroupColors();
+    renderUpcoming();
+    renderWishlist();
+    renderMain();
+    renderDatalists();
+  }
+
+  function renderMembers(){
+    var wrap = document.getElementById("memberList");
+    if (state.members.length===0){
+      wrap.innerHTML = '<div class="empty-hint">No family members yet. Tap + to add one.</div>';
+    } else {
+      wrap.innerHTML = state.members.map(function(m){
+        var c = swatch(m.color);
+        return '<div class="member-row" data-id="'+m.id+'">'+
+          '<span class="dot" style="background:'+c.dot+'"></span>'+
+          '<span class="name">'+escapeHtml(m.name)+'</span>'+
+          (m.isKid ? '<span class="tag">kid</span>' : '')+
+          '</div>';
+      }).join("");
+    }
+    var slot = document.getElementById("memberEditSlot");
+    if (state.editingMemberId === "__new__" || (state.editingMemberId && memberById(state.editingMemberId))){
+      var editing = state.editingMemberId === "__new__" ? {id:null,name:"",color:pickNextColor(),isKid:false} : memberById(state.editingMemberId);
+      slot.innerHTML = memberEditHtml(editing);
+    } else {
+      slot.innerHTML = "";
+    }
+  }
+
+  function pickNextColor(){
+    var used = state.members.map(function(m){return m.color;});
+    for (var i=0;i<PALETTE.length-2;i++){ if (used.indexOf(PALETTE[i].key)===-1) return PALETTE[i].key; }
+    return PALETTE[state.members.length % (PALETTE.length-2)].key;
+  }
+
+  function memberEditHtml(m){
+    var isNew = !m.id;
+    var swatches = PALETTE.slice(0,10).map(function(p){
+      var c = isDark() ? p.dark : p.light;
+      var sel = m.color===p.key ? "selected" : "";
+      return '<span class="swatch '+sel+'" style="background:'+c.dot+'" data-color="'+p.key+'" title="'+p.name+'"></span>';
+    }).join("");
+    return '<div class="member-edit">'+
+      '<div class="field"><label>Name</label><input type="text" id="memName" value="'+escapeHtml(m.name)+'" placeholder="e.g. Mom, Leo..." /></div>'+
+      '<div class="field"><label>Color</label><div class="swatches">'+swatches+'</div></div>'+
+      '<label class="checkline"><input type="checkbox" id="memIsKid" '+(m.isKid?"checked":"")+' /> This is a kid (for "kids together")</label>'+
+      '<div class="row-actions">'+
+        (isNew ? "" : '<button class="btn danger small" id="memDelete">Delete</button>')+
+        '<button class="btn small" id="memCancel">Cancel</button>'+
+        '<button class="btn primary small" id="memSave">'+(isNew?"Add":"Save")+'</button>'+
+      '</div>'+
+    '</div>';
+  }
+
+  function renderGroupColors(){
+    var wrap = document.getElementById("groupColors");
+    function row(labelText, badgeHtml, key, id){
+      var swatches = PALETTE.slice(0,12).map(function(p){
+        var c = isDark() ? p.dark : p.light;
+        var sel = state.settings[key]===p.key ? "selected" : "";
+        return '<span class="swatch '+sel+'" style="width:18px;height:18px;background:'+c.dot+'" data-groupcolor="'+key+'" data-color="'+p.key+'"></span>';
+      }).join("");
+      return '<div class="cp-row">'+badgeHtml+'<span style="font-weight:700;font-size:12.5px;flex:1">'+labelText+'</span></div><div class="swatches">'+swatches+'</div>';
+    }
+    var kidsBadge = '<span class="badge b-kids badge-preview"><span class="b-dot" style="background:'+swatch(state.settings.kids).dot+'"></span><span class="b-dot" style="background:'+swatch(state.settings.kids).dot+'"></span></span>';
+    var famBadge = '<span class="badge b-family badge-preview" style="background:'+swatch(state.settings.family).dot+';color:'+swatch(state.settings.family).dot+'"></span>';
+    wrap.innerHTML = row("Kids together", kidsBadge, "kids") + row("Family together", famBadge, "family");
+  }
+
+  function renderUpcoming(){
+    var wrap = document.getElementById("upcomingList");
+    var now = new Date();
+    var items = state.activities.filter(function(a){
+      return a.status==="planned" && a.date && a.startTime;
+    }).map(function(a){
+      var dt = new Date(a.date+"T"+a.startTime);
+      return {a:a, dt:dt};
+    }).filter(function(x){ return x.dt.getTime() >= now.getTime()-3600000; })
+      .sort(function(x,y){ return x.dt-y.dt; }).slice(0,5);
+    if (items.length===0){
+      wrap.innerHTML = '<div class="empty-hint">Nothing coming up.</div>';
+      return;
+    }
+    wrap.innerHTML = items.map(function(x){
+      var a=x.a;
+      return '<div class="upcoming-item" data-id="'+a.id+'">'+
+        badgeFor(a.participantIds,14)+
+        '<div><div class="t">'+escapeHtml(a.title)+'</div>'+
+        '<div class="when tabular">'+fmtWhen(x.dt)+' · '+fmtTime(a.startTime)+'</div></div></div>';
+    }).join("");
+  }
+
+  function fmtWhen(dt){
+    var now = startOfDay(new Date());
+    var d = startOfDay(dt);
+    var diff = Math.round((d-now)/86400000);
+    if (diff===0) return "Today";
+    if (diff===1) return "Tomorrow";
+    return WEEKDAYS[(d.getDay()+6)%7] + " " + d.getDate() + " " + MONTHS[d.getMonth()].slice(0,3);
+  }
+
+  function renderWishlist(){
+    var wrap = document.getElementById("wishlistList");
+    var items = state.activities.filter(function(a){ return a.status==="wishlist"; });
+    if (items.length===0){
+      wrap.innerHTML = '<div class="empty-hint">No ideas parked yet.</div>';
+      return;
+    }
+    wrap.innerHTML = items.map(function(a){
+      var meta = [];
+      if (a.date) meta.push(fmtWhen(parseDateKey(a.date)));
+      if (a.location) meta.push(a.location);
+      return '<div class="wish-card" data-id="'+a.id+'">'+
+        '<div class="t">'+escapeHtml(a.title)+'</div>'+
+        (meta.length ? '<div class="meta">'+escapeHtml(meta.join(" · "))+'</div>' : '<div class="meta">No date set</div>')+
+        '</div>';
+    }).join("");
+  }
+
+  function renderDatalists(){
+    var titles = new Set(DEFAULT_TITLES);
+    var locs = new Set();
+    state.activities.forEach(function(a){ if(a.title) titles.add(a.title); if(a.location) locs.add(a.location); });
+    document.getElementById("titleSuggestions").innerHTML = Array.from(titles).map(function(t){ return '<option value="'+escapeHtml(t)+'">'; }).join("");
+    document.getElementById("locationSuggestions").innerHTML = Array.from(locs).map(function(t){ return '<option value="'+escapeHtml(t)+'">'; }).join("");
+  }
+
+  function activitiesOn(dateKey){
+    return state.activities.filter(function(a){ return a.status==="planned" && a.date===dateKey; })
+      .sort(function(a,b){ return (a.startTime||"99:99").localeCompare(b.startTime||"99:99"); });
+  }
+
+  // ---------- Main view ----------
+  function renderMain(){
+    document.querySelectorAll("#viewSeg button").forEach(function(b){ b.classList.toggle("active", b.dataset.view===state.view); });
+    var main = document.getElementById("mainView");
+    if (state.view==="month") { main.innerHTML = monthHtml(); updateLabelMonth(); }
+    else if (state.view==="week") { main.innerHTML = agendaHtml(true); updateLabelWeek(); }
+    else { main.innerHTML = agendaHtml(false); updateLabelDay(); }
+  }
+
+  function updateLabelMonth(){ document.getElementById("dateLabel").textContent = MONTHS[state.cursor.getMonth()] + " " + state.cursor.getFullYear(); }
+  function updateLabelWeek(){
+    var start = mondayStart(state.cursor), end = addDays(start,6);
+    var label = start.getMonth()===end.getMonth() ? MONTHS[start.getMonth()]+" "+start.getDate()+"–"+end.getDate() : MONTHS[start.getMonth()].slice(0,3)+" "+start.getDate()+" – "+MONTHS[end.getMonth()].slice(0,3)+" "+end.getDate();
+    document.getElementById("dateLabel").textContent = label;
+  }
+  function updateLabelDay(){
+    document.getElementById("dateLabel").textContent = WEEKDAYS[(state.cursor.getDay()+6)%7]+", "+MONTHS[state.cursor.getMonth()]+" "+state.cursor.getDate();
+  }
+
+  function monthHtml(){
+    var y = state.cursor.getFullYear(), m = state.cursor.getMonth();
+    var first = new Date(y,m,1);
+    var gridStart = mondayStart(first);
+    var today = startOfDay(new Date());
+    var html = '<div class="month-grid">';
+    WEEKDAYS.forEach(function(d){ html += '<div class="month-dow">'+d+'</div>'; });
+    for (var i=0;i<42;i++){
+      var d = addDays(gridStart,i);
+      var key = fmtDateKey(d);
+      var other = d.getMonth()!==m;
+      var isToday = isSameDay(d,today);
+      var acts = activitiesOn(key);
+      var maxShow = 3;
+      var dayComplete = acts.length>0 && acts.every(function(a){ return a.outcome==="finished"; });
+      html += '<div class="month-cell '+(other?"other":"")+' '+(isToday?"today":"")+' '+(dayComplete?"day-complete":"")+'" data-date="'+key+'">';
+      html += '<div class="num">'+d.getDate()+'</div>';
+      acts.slice(0,maxShow).forEach(function(a){
+        var chipCls = 'chip'+(a.outcome==="finished"?' chip-finished':'')+(a.outcome==="absent"?' chip-absent':'');
+        html += '<button class="'+chipCls+'" data-actid="'+a.id+'">'+badgeFor(a.participantIds,10)+'<span class="txt">'+(a.startTime?fmtTime(a.startTime)+" ":"")+escapeHtml(a.title)+'</span></button>';
+      });
+      if (acts.length>maxShow) html += '<div class="more-link">+'+(acts.length-maxShow)+' more</div>';
+      html += '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function agendaHtml(isWeek){
+    var days = isWeek ? Array.from({length:7},function(_,i){ return addDays(mondayStart(state.cursor),i); }) : [state.cursor];
+    var today = startOfDay(new Date());
+    var html = '<div class="agenda-cols '+(isWeek?"week":"day-agenda")+'">';
+    days.forEach(function(d){
+      var key = fmtDateKey(d);
+      var acts = activitiesOn(key);
+      var isToday = isSameDay(d,today);
+      html += '<div class="agenda-col">';
+      html += '<div class="agenda-col-head '+(isToday?"today":"")+'"><span class="dow">'+WEEKDAYS[(d.getDay()+6)%7]+'</span><span class="dnum">'+d.getDate()+'</span></div>';
+      if (acts.length===0){ html += '<div class="agenda-empty">Nothing planned</div>'; }
+      acts.forEach(function(a){ html += actCardHtml(a); });
+      html += '</div>';
+    });
+    html += '</div>';
+    return html;
+  }
+
+  function actCardHtml(a){
+    var borderColor = "var(--accent)";
+    var ids = (a.participantIds||[]).filter(function(id){return memberById(id);});
+    if (ids.length===1) borderColor = swatch(memberById(ids[0]).color).dot;
+    else if (ids.length>1){
+      var kids = kidIds(), all = allIds();
+      if (kids.length>=2 && sameSet(ids,kids)) borderColor = swatch(state.settings.kids).dot;
+      else if (all.length>=2 && sameSet(ids,all)) borderColor = swatch(state.settings.family).dot;
+    }
+    var sub = [];
+    if (a.location) sub.push("📍 "+escapeHtml(a.location));
+    if (a.remarks) sub.push("🎒 "+escapeHtml(a.remarks.length>40 ? a.remarks.slice(0,40)+"…" : a.remarks));
+    if (a.reminders && a.reminders.length) sub.push("🔔");
+    if (a.seriesId) sub.push("🔁");
+    var outcome = a.outcome||"none";
+    var cardCls = 'act-card'+(outcome==="finished"?' act-finished':'')+(outcome==="absent"?' act-absent':'');
+    var outcomeActions =
+      '<div class="outcome-actions">'+
+        '<button type="button" class="outcome-btn '+(outcome==="finished"?"active-finished":"")+'" data-outcome-act="'+a.id+'" data-outcome-set="finished" title="Mark finished" aria-label="Mark finished">✓</button>'+
+        '<button type="button" class="outcome-btn '+(outcome==="absent"?"active-absent":"")+'" data-outcome-act="'+a.id+'" data-outcome-set="absent" title="Mark absent" aria-label="Mark absent">✕</button>'+
+      '</div>';
+    return '<div class="'+cardCls+'" style="border-left-color:'+borderColor+'" data-actid="'+a.id+'">'+
+      '<div class="act-card-top">'+
+        '<div>'+
+          '<div class="time tabular">'+(a.startTime?fmtTime(a.startTime)+(a.endTime?" – "+fmtTime(a.endTime):""):"All day")+'</div>'+
+          '<div class="title">'+escapeHtml(a.title)+'</div>'+
+        '</div>'+
+        outcomeActions+
+      '</div>'+
+      (sub.length ? '<div class="sub">'+sub.join(" &nbsp; ")+'</div>' : "")+
+      '<div class="people">'+badgeFor(a.participantIds,12)+'<span style="font-size:11px;color:var(--ink-faint);font-weight:700;margin-left:4px;">'+escapeHtml(labelFor(a.participantIds))+'</span></div>'+
+      '</div>';
+  }
+
+  // ---------------- Modal: Activity ----------------
+  var modalOverlay = document.getElementById("modalOverlay");
+  var modalBody = document.getElementById("modalBody");
+  var draft = null;
+  var pendingEditBody = null;
+
+  function openActivityModal(existing, presetDate, wishlist){
+    draft = existing ? JSON.parse(JSON.stringify(existing)) : {
+      id: null, title:"", status: wishlist?"wishlist":"planned",
+      date: presetDate || (wishlist ? "" : fmtDateKey(state.cursor)),
+      startTime:"", endTime:"", participantIds:[], location:"", remarks:"", reminders:[],
+      repeatFreq:"none", repeatEndMode:"until", repeatCount:6, repeatUntil:""
+    };
+    renderActivityModal();
+    openOverlay();
+  }
+
+  var REPEAT_FREQS = [["none","Does not repeat"],["daily","Daily"],["weekly","Weekly"],["biweekly","Every 2 weeks"],["monthly","Monthly"]];
+  var REPEAT_MAX = 104;
+
+  function repeatFieldHtml(){
+    var isNew = !draft.id;
+    if (!isNew){
+      if (!draft.seriesId) return "";
+      return '<div class="field"><div class="preview-row">🔁 <span>Part of a repeating series</span></div>'+
+        '<button type="button" class="btn danger small" id="fDeleteSeries" style="margin-top:8px;">Delete all in series</button></div>';
+    }
+    var showRepeat = draft.status==="planned" && draft.date;
+    if (!showRepeat) return "";
+    var freq = draft.repeatFreq || "none";
+    var freqOpts = REPEAT_FREQS.map(function(f){ return '<option value="'+f[0]+'" '+(freq===f[0]?"selected":"")+'>'+f[1]+'</option>'; }).join("");
+    var html = '<div class="field"><label>Repeat</label><select id="fRepeatFreq">'+freqOpts+'</select>';
+    if (freq!=="none"){
+      var endMode = draft.repeatEndMode || "until";
+      html += '<div style="margin-top:10px;">'+
+        '<div class="status-toggle" style="margin-bottom:8px;">'+
+          '<button type="button" data-repeatend="until" class="'+(endMode==="until"?"active":"")+'">Until a date</button>'+
+          '<button type="button" data-repeatend="count" class="'+(endMode==="count"?"active":"")+'">For a number of times</button>'+
+        '</div>'+
+        (endMode==="count"
+          ? '<input type="number" id="fRepeatCount" min="2" max="'+REPEAT_MAX+'" value="'+(draft.repeatCount||6)+'" />'
+          : '<input type="date" id="fRepeatUntil" min="'+draft.date+'" value="'+(draft.repeatUntil||"")+'" />')+
+        '</div><div class="hint">Adds separate activities to the calendar, up to '+REPEAT_MAX+' at a time.</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function renderActivityModal(){
+    var isNew = !draft.id;
+    var showReminders = draft.status==="planned" && draft.date && draft.startTime;
+    var memberChips = state.members.map(function(m){
+      var c = swatch(m.color);
+      var sel = draft.participantIds.indexOf(m.id)>=0;
+      return '<button type="button" class="person-chip '+(sel?"selected":"")+'" style="--chip-c:'+c.dot+';--chip-bg:'+c.bg+'" data-mid="'+m.id+'">'+
+        '<span class="dot" style="width:9px;height:9px;background:'+c.dot+'"></span>'+escapeHtml(m.name)+'</button>';
+    }).join("");
+    var reminderHtml = REMINDER_OPTS.map(function(mins){
+      var checked = draft.reminders.indexOf(mins)>=0;
+      return '<label><input type="checkbox" data-remind="'+mins+'" '+(checked?"checked":"")+' /><span>'+mins+' min</span></label>';
+    }).join("");
+
+    modalBody.innerHTML =
+      '<div class="modal-head"><h2>'+(isNew?"New activity":"Edit activity")+'</h2><button class="icon-btn" id="modalClose">✕</button></div>'+
+      '<div class="status-toggle field">'+
+        '<button type="button" data-status="planned" class="'+(draft.status==="planned"?"active":"")+'">On calendar</button>'+
+        '<button type="button" data-status="wishlist" class="'+(draft.status==="wishlist"?"active":"")+'">Wishlist idea</button>'+
+      '</div>'+
+      '<div class="field"><label>Activity</label><input type="text" id="fTitle" list="titleSuggestions" placeholder="e.g. Football practice" value="'+escapeHtml(draft.title)+'" /></div>'+
+      '<div class="grid2 field" style="margin-bottom:0">'+
+        '<div class="field"><label>Date'+(draft.status==="wishlist"?" (optional)":"")+'</label><input type="date" id="fDate" value="'+draft.date+'" /></div>'+
+        '<div class="field"><label>Start time</label><input type="time" id="fStart" value="'+draft.startTime+'" /></div>'+
+      '</div>'+
+      '<div class="field"><label>End time (optional)</label><input type="time" id="fEnd" value="'+draft.endTime+'" /></div>'+
+      repeatFieldHtml()+
+      '<div class="field"><label>Who</label><div class="people-picker" id="fPeople">'+memberChips+'</div>'+
+        (state.members.length===0 ? '<div class="hint">Add family members in the sidebar first.</div>' : '<div class="preview-row" id="fPreview" style="margin-top:8px;">'+badgeFor(draft.participantIds,14)+'<span>'+escapeHtml(labelFor(draft.participantIds))+'</span></div>')+
+      '</div>'+
+      '<div class="field"><label>Location</label><input type="text" id="fLoc" list="locationSuggestions" placeholder="e.g. Stade municipal" value="'+escapeHtml(draft.location)+'" /></div>'+
+      '<div class="field"><label>Remarks — what to bring</label><textarea id="fRemarks" rows="2" placeholder="e.g. cleats, water bottle, 5€ for snack">'+escapeHtml(draft.remarks)+'</textarea></div>'+
+      '<div class="field" id="fReminderField" '+(showReminders?"":"hidden")+'><label>Remind me before</label><div class="reminder-opts">'+reminderHtml+'</div>'+
+        '<div class="hint">Notifications fire while Family Orbit is open on a device.</div></div>'+
+      '<div class="modal-actions">'+
+        (isNew ? "" : '<button class="btn danger" id="fDelete">Delete</button>')+
+        '<button class="btn primary" id="fSave">'+(isNew?(draft.status==="wishlist"?"Add to wishlist":"Add activity"):"Save changes")+'</button>'+
+      '</div>';
+
+    document.getElementById("modalClose").onclick = closeOverlay;
+    modalBody.querySelectorAll("[data-status]").forEach(function(b){
+      b.onclick = function(){ draft.status = b.dataset.status; syncDraftFromForm(); renderActivityModal(); };
+    });
+    modalBody.querySelectorAll("[data-mid]").forEach(function(b){
+      b.onclick = function(){
+        syncDraftFromForm();
+        var id = b.dataset.mid;
+        var idx = draft.participantIds.indexOf(id);
+        if (idx>=0) draft.participantIds.splice(idx,1); else draft.participantIds.push(id);
+        renderActivityModal();
+      };
+    });
+    var dateEl = document.getElementById("fDate"), startEl = document.getElementById("fStart");
+    [dateEl,startEl].forEach(function(el){ el.addEventListener("change", function(){ syncDraftFromForm(); renderActivityModal(); }); });
+    var del = document.getElementById("fDelete");
+    if (del) del.onclick = function(){ if(confirm("Delete this activity?")){ deleteActivity(draft.id); closeOverlay(); } };
+    var freqSel = document.getElementById("fRepeatFreq");
+    if (freqSel) freqSel.addEventListener("change", function(){ syncDraftFromForm(); draft.repeatFreq = freqSel.value; renderActivityModal(); });
+    modalBody.querySelectorAll("[data-repeatend]").forEach(function(b){
+      b.onclick = function(){ syncDraftFromForm(); draft.repeatEndMode = b.dataset.repeatend; renderActivityModal(); };
+    });
+    var delSeries = document.getElementById("fDeleteSeries");
+    if (delSeries) delSeries.onclick = function(){
+      if (confirm("Delete every activity in this repeating series? This can't be undone.")){
+        deleteSeries(draft.seriesId);
+        closeOverlay();
+      }
+    };
+    document.getElementById("fSave").onclick = function(){ saveActivityFromForm(); };
+  }
+
+  function syncDraftFromForm(){
+    draft.title = val("fTitle", draft.title);
+    draft.date = val("fDate", draft.date);
+    draft.startTime = val("fStart", draft.startTime);
+    draft.endTime = val("fEnd", draft.endTime);
+    draft.location = val("fLoc", draft.location);
+    draft.remarks = val("fRemarks", draft.remarks);
+    var countEl = document.getElementById("fRepeatCount");
+    if (countEl) draft.repeatCount = parseInt(countEl.value,10) || 2;
+    var untilEl = document.getElementById("fRepeatUntil");
+    if (untilEl) draft.repeatUntil = untilEl.value;
+  }
+  function val(id, fallback){ var el=document.getElementById(id); return el ? el.value : fallback; }
+
+  function computeOccurrenceDates(startKey, freq, endMode, endValue){
+    var start = parseDateKey(startKey);
+    var dates = [start];
+    var stepDays = freq==="daily"?1: freq==="weekly"?7: freq==="biweekly"?14: null;
+    var idx = 1;
+    var capped = false;
+    while (true){
+      if (endMode==="count" && dates.length>=endValue) break;
+      if (dates.length>=REPEAT_MAX){ capped = true; break; }
+      var next;
+      if (freq==="monthly"){
+        var targetMonth = start.getMonth()+idx;
+        var lastDay = new Date(start.getFullYear(), targetMonth+1, 0).getDate();
+        next = new Date(start.getFullYear(), targetMonth, Math.min(start.getDate(), lastDay));
+      } else {
+        next = addDays(start, stepDays*idx);
+      }
+      if (endMode==="until" && next.getTime() > parseDateKey(endValue).getTime()) break;
+      dates.push(next);
+      idx++;
+    }
+    return {dates: dates, capped: capped};
+  }
+
+  function saveActivityFromForm(){
+    syncDraftFromForm();
+    var reminders = [];
+    modalBody.querySelectorAll("[data-remind]").forEach(function(cb){ if(cb.checked) reminders.push(parseInt(cb.dataset.remind,10)); });
+    draft.reminders = reminders;
+    if (!draft.title || !draft.title.trim()){ toast("Give the activity a name."); return; }
+    if (draft.status==="planned" && !draft.date){ toast("Pick a date, or save this as a wishlist idea."); return; }
+    if (!db){ toast("Not connected — open the published link to save."); return; }
+
+    var baseBody = {
+      title: draft.title.trim(), status: draft.status, startTime: draft.startTime||"",
+      endTime: draft.endTime||"", participantIds: draft.participantIds||[], location: (draft.location||"").trim(),
+      remarks: (draft.remarks||"").trim(), reminders: draft.reminders||[], updatedAt: Date.now()
+    };
+
+    if (draft.id){
+      if (draft.seriesId){
+        pendingEditBody = baseBody;
+        renderScopeChoice();
+        return;
+      }
+      db.collection("activities").doc(draft.id).update(Object.assign({}, baseBody, {date: draft.date||""}))
+        .catch(function(e){ toast("Couldn't save: "+e.message); });
+      closeOverlay();
+      return;
+    }
+
+    var repeatFreq = draft.status==="planned" ? (draft.repeatFreq||"none") : "none";
+    var occDates = [parseDateKey(draft.date)];
+    var capped = false;
+    if (repeatFreq!=="none"){
+      if (draft.repeatEndMode==="count"){
+        var n = draft.repeatCount||0;
+        if (n<2){ toast("Repeat count should be 2 or more."); return; }
+        var r1 = computeOccurrenceDates(draft.date, repeatFreq, "count", n);
+        occDates = r1.dates; capped = r1.capped;
+      } else {
+        if (!draft.repeatUntil){ toast("Pick an end date for the repeat, or switch to a number of times."); return; }
+        if (draft.repeatUntil <= draft.date){ toast("The repeat end date should be after the activity date."); return; }
+        var r2 = computeOccurrenceDates(draft.date, repeatFreq, "until", draft.repeatUntil);
+        occDates = r2.dates; capped = r2.capped;
+      }
+    }
+
+    if (occDates.length>1){
+      var seriesId = uid();
+      var writes = occDates.map(function(d){
+        return db.collection("activities").add(Object.assign({}, baseBody, {date: fmtDateKey(d), seriesId: seriesId, createdAt: Date.now()}));
+      });
+      Promise.all(writes).catch(function(e){ toast("Some occurrences couldn't be saved: "+e.message); });
+      toast(capped ? "Added "+occDates.length+" activities (capped at "+REPEAT_MAX+")." : "Added "+occDates.length+" activities.");
+    } else {
+      db.collection("activities").add(Object.assign({}, baseBody, {date: draft.date||"", createdAt: Date.now()}))
+        .catch(function(e){ toast("Couldn't save: "+e.message); });
+    }
+    closeOverlay();
+  }
+
+  function renderScopeChoice(){
+    var count = state.activities.filter(function(x){ return x.seriesId===draft.seriesId; }).length;
+    var actions = modalBody.querySelector(".modal-actions");
+    actions.innerHTML =
+      '<div style="width:100%;">'+
+        '<div class="hint" style="margin-bottom:10px;">Apply these changes to just this activity, or to all '+count+' in the series?</div>'+
+        '<div style="display:flex;gap:10px;">'+
+          '<button type="button" class="btn" id="scopeOne" style="flex:1;justify-content:center;">This activity only</button>'+
+          '<button type="button" class="btn primary" id="scopeAll" style="flex:1;justify-content:center;">All '+count+' in series</button>'+
+        '</div>'+
+        '<button type="button" class="btn ghost small" id="scopeCancel" style="margin-top:8px;">Cancel</button>'+
+      '</div>';
+    document.getElementById("scopeOne").onclick = function(){ applyEdit("one"); };
+    document.getElementById("scopeAll").onclick = function(){ applyEdit("all"); };
+    document.getElementById("scopeCancel").onclick = function(){ pendingEditBody=null; renderActivityModal(); };
+  }
+
+  function applyEdit(scope){
+    if (!pendingEditBody || !db) return;
+    if (scope==="one"){
+      db.collection("activities").doc(draft.id).update(Object.assign({}, pendingEditBody, {date: draft.date||""}))
+        .catch(function(e){ toast("Couldn't save: "+e.message); });
+    } else {
+      var targets = state.activities.filter(function(x){ return x.seriesId===draft.seriesId; });
+      var writes = targets.map(function(x){ return db.collection("activities").doc(x.id).update(pendingEditBody); });
+      Promise.all(writes).then(function(){ toast("Updated "+targets.length+" activities in the series."); })
+        .catch(function(e){ toast("Some updates failed: "+e.message); });
+    }
+    pendingEditBody = null;
+    closeOverlay();
+  }
+
+  function deleteActivity(id){
+    if (!db) return;
+    db.collection("activities").doc(id).delete().catch(function(e){ toast("Couldn't delete: "+e.message); });
+  }
+
+  function deleteSeries(seriesId){
+    if (!db || !seriesId) return;
+    db.collection("activities").where("seriesId","==",seriesId).get().then(function(snap){
+      return Promise.all(snap.docs.map(function(d){ return db.collection("activities").doc(d.id).delete(); }));
+    }).catch(function(e){ toast("Couldn't delete series: "+e.message); });
+  }
+
+  // ---------------- Overlay helpers ----------------
+  function openOverlay(){ modalOverlay.classList.add("open"); }
+  function closeOverlay(){ modalOverlay.classList.remove("open"); draft=null; pendingEditBody=null; }
+  modalOverlay.addEventListener("click", function(e){ if (e.target===modalOverlay) closeOverlay(); });
+
+  // ---------------- Toasts ----------------
+  function toast(msg){
+    var wrap = document.getElementById("toastWrap");
+    var el = document.createElement("div");
+    el.className = "toast"; el.textContent = msg;
+    wrap.appendChild(el);
+    setTimeout(function(){ el.remove(); }, 5000);
+  }
+
+  // ---------------- Notifications / reminders ----------------
+  function updateNotifBtn(){
+    var btn = document.getElementById("notifBtn");
+    if (!("Notification" in window)){ btn.textContent = "🔔 Reminders not supported here"; btn.disabled = true; return; }
+    if (Notification.permission==="granted"){ btn.textContent = "🔔 Reminders enabled"; btn.disabled = true; }
+    else if (Notification.permission==="denied"){ btn.textContent = "🔔 Notifications blocked"; btn.disabled = true; }
+    else { btn.textContent = "🔔 Enable reminders"; btn.disabled = false; }
+  }
+  document.getElementById("notifBtn").addEventListener("click", function(){
+    if ("Notification" in window) Notification.requestPermission().then(updateNotifBtn);
+  });
+
+  function checkReminders(){
+    var now = new Date();
+    state.activities.forEach(function(a){
+      if (a.status!=="planned" || !a.date || !a.startTime || !a.reminders || !a.reminders.length) return;
+      var start = new Date(a.date+"T"+a.startTime);
+      var diffMin = (start-now)/60000;
+      a.reminders.forEach(function(off){
+        var key = a.id+"_"+off;
+        if (state.notifiedKeys[key]) return;
+        if (diffMin<=off && diffMin>-5){
+          state.notifiedKeys[key]=true;
+          fireReminder(a, off);
+        }
+      });
+    });
+  }
+  function fireReminder(a, off){
+    var body = off+" min · "+escapeHtml(labelFor(a.participantIds))+(a.location?" · "+a.location:"");
+    if (a.remarks) body += "\nBring: "+a.remarks;
+    if ("Notification" in window && Notification.permission==="granted"){
+      try{ new Notification(a.title, {body: body}); }catch(e){}
+    }
+    toast("⏰ "+a.title+" — "+off+" min");
+  }
+  setInterval(checkReminders, 15000);
+
+  // ---------------- Events ----------------
+  document.getElementById("navPrev").onclick = function(){ nav(-1); };
+  document.getElementById("navNext").onclick = function(){ nav(1); };
+  document.getElementById("navToday").onclick = function(){ state.cursor = startOfDay(new Date()); renderMain(); };
+  function nav(dir){
+    if (state.view==="month") state.cursor = new Date(state.cursor.getFullYear(), state.cursor.getMonth()+dir, 1);
+    else if (state.view==="week") state.cursor = addDays(state.cursor, dir*7);
+    else state.cursor = addDays(state.cursor, dir);
+    renderMain();
+  }
+  document.getElementById("viewSeg").addEventListener("click", function(e){
+    var b = e.target.closest("button[data-view]"); if(!b) return;
+    state.view = b.dataset.view; renderMain();
+  });
+  document.getElementById("addActivityBtn").onclick = function(){ openActivityModal(null); };
+  document.getElementById("fabAdd").onclick = function(){ openActivityModal(null); };
+  document.getElementById("addWishBtn").onclick = function(){ openActivityModal(null, "", true); };
+
+  document.getElementById("mainView").addEventListener("click", function(e){
+    var oc = e.target.closest("[data-outcome-set]");
+    if (oc){ setOutcome(oc.dataset.outcomeAct, oc.dataset.outcomeSet); return; }
+    var chip = e.target.closest("[data-actid]");
+    if (chip){ var a = state.activities.find(function(x){return x.id===chip.dataset.actid;}); if(a) openActivityModal(a); return; }
+    var cell = e.target.closest(".month-cell");
+    if (cell){ state.cursor = parseDateKey(cell.dataset.date); state.view="day"; renderMain(); }
+  });
+  function setOutcome(id, value){
+    if (!db) return;
+    var current = state.activities.find(function(x){ return x.id===id; });
+    var next = (current && current.outcome===value) ? "none" : value;
+    db.collection("activities").doc(id).update({outcome: next}).catch(function(e){ toast("Couldn't update: "+e.message); });
+  }
+  document.getElementById("upcomingList").addEventListener("click", function(e){
+    var it = e.target.closest("[data-id]"); if(!it) return;
+    var a = state.activities.find(function(x){return x.id===it.dataset.id;}); if(a) openActivityModal(a);
+  });
+  document.getElementById("wishlistList").addEventListener("click", function(e){
+    var it = e.target.closest("[data-id]"); if(!it) return;
+    var a = state.activities.find(function(x){return x.id===it.dataset.id;}); if(a) openActivityModal(a);
+  });
+
+  // Members
+  document.getElementById("addMemberBtn").onclick = function(){ state.editingMemberId="__new__"; renderMembers(); };
+  document.getElementById("memberList").addEventListener("click", function(e){
+    var row = e.target.closest(".member-row"); if(!row) return;
+    state.editingMemberId = row.dataset.id; renderMembers();
+  });
+  document.getElementById("memberEditSlot").addEventListener("click", function(e){
+    if (e.target.classList.contains("swatch")){
+      var edit = document.querySelector(".member-edit");
+      edit.querySelectorAll(".swatch").forEach(function(s){ s.classList.remove("selected"); });
+      e.target.classList.add("selected");
+      edit.dataset.color = e.target.dataset.color;
+      return;
+    }
+    if (e.target.id==="memCancel"){ state.editingMemberId=null; renderMembers(); return; }
+    if (e.target.id==="memDelete"){
+      if (confirm("Remove this family member? They'll be removed from any activities.")){
+        removeMember(state.editingMemberId);
+        state.editingMemberId=null;
+      }
+      return;
+    }
+    if (e.target.id==="memSave"){
+      var name = document.getElementById("memName").value.trim();
+      if (!name){ toast("Give them a name."); return; }
+      var isKid = document.getElementById("memIsKid").checked;
+      var edit2 = document.querySelector(".member-edit");
+      var color = edit2.dataset.color || pickNextColor();
+      if (!db){ toast("Not connected — open the published link to save."); return; }
+      if (state.editingMemberId==="__new__"){
+        db.collection("members").add({name:name, color:color, isKid:isKid, order: Date.now()}).catch(function(e){toast("Couldn't save: "+e.message);});
+      } else {
+        db.collection("members").doc(state.editingMemberId).update({name:name, color:color, isKid:isKid}).catch(function(e){toast("Couldn't save: "+e.message);});
+      }
+      state.editingMemberId = null;
+    }
+  });
+  function removeMember(id){
+    if (!db) return;
+    db.collection("members").doc(id).delete().catch(function(e){ toast("Couldn't delete: "+e.message); });
+    db.collection("activities").where("participantIds","array-contains", id).get().then(function(snap){
+      snap.docs.forEach(function(d){
+        var ids = (d.data().participantIds||[]).filter(function(x){return x!==id;});
+        db.collection("activities").doc(d.id).update({participantIds: ids}).catch(function(){});
+      });
+    }).catch(function(){});
+  }
+
+  document.getElementById("groupColors").addEventListener("click", function(e){
+    if (!e.target.classList.contains("swatch")) return;
+    var key = e.target.dataset.groupcolor, color = e.target.dataset.color;
+    if (!db) return;
+    var body = {}; body[key] = color;
+    db.doc("settings/colors").set(Object.assign({}, state.settings, body)).catch(function(err){ toast("Couldn't save: "+err.message); });
+  });
+
+  // ---------------- Boot ----------------
+  updateNotifBtn();
+  renderAll();
+  initDb();
+})();
+</script>
+
+</body>
+</html>
