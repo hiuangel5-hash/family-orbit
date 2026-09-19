@@ -108,6 +108,16 @@
   .datebar .label{font-weight:700; min-width:150px; text-align:center; font-size:14.5px;}
   @media (max-width:640px){ .datebar .label{min-width:0;} .brand h1{font-size:18px;} }
 
+  /* ---------- Person filter tabs ---------- */
+  .person-tabs-wrap{border-bottom:1px solid var(--border); background:var(--surface); overflow-x:auto;}
+  .person-tabs{display:flex; gap:6px; padding:9px 20px; min-width:max-content;}
+  .person-tab{
+    display:flex; align-items:center; gap:6px; padding:6px 13px; border-radius:999px; border:1.5px solid var(--border);
+    background:var(--surface); cursor:pointer; font-weight:700; font-size:12.5px; color:var(--ink-soft); white-space:nowrap;
+  }
+  .person-tab .dot{width:9px; height:9px;}
+  .person-tab.active{border-color:var(--tab-c, var(--accent)); background:var(--tab-bg, var(--accent-soft)); color:var(--ink);}
+
   /* ---------- Layout ---------- */
   .layout{display:flex; flex:1; min-height:0;}
   .sidebar{
@@ -192,14 +202,13 @@
   .month-cell.other{background:var(--bg); color:var(--ink-faint);}
   .month-cell .num{font-weight:700; font-size:12.5px; align-self:flex-start; padding:2px 6px; border-radius:999px;}
   .month-cell.today .num{background:var(--accent); color:var(--accent-ink);}
-  .month-cell.day-complete{background:var(--success-soft);}
-  .month-cell.day-complete.other{background:var(--success-soft); opacity:.6;}
   .chip{
     display:flex; align-items:center; gap:5px; font-size:11px; font-weight:700; padding:3px 6px; border-radius:7px;
     background:var(--surface-alt); text-align:left; cursor:pointer; overflow:hidden;
   }
   .chip .txt{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-  .chip.chip-finished{opacity:.55;}
+  .chip.chip-finished{background:var(--success-soft); color:var(--success);}
+  .chip.chip-absent{opacity:.6;}
   .chip.chip-absent .txt{text-decoration:line-through;}
   .more-link{font-size:10.5px; color:var(--ink-faint); font-weight:700; padding-left:6px;}
   @media (max-width:640px){ .month-cell{min-height:64px;} .chip .txt{display:none;} .chip{justify-content:center; padding:4px;} }
@@ -224,7 +233,7 @@
   .act-card .title{font-weight:700; font-size:14px; margin-top:1px;}
   .act-card .sub{font-size:11.5px; color:var(--ink-faint); margin-top:3px; display:flex; align-items:center; gap:5px; flex-wrap:wrap;}
   .act-card .people{display:flex; gap:4px; margin-top:6px;}
-  .act-card.act-finished{background:var(--success-soft); opacity:.75;}
+  .act-card.act-finished{background:var(--success-soft); border-color:var(--success);}
   .act-card.act-absent{opacity:.65;}
   .act-card.act-absent .title{text-decoration:line-through;}
   .outcome-actions{display:flex; gap:4px; flex:none;}
@@ -312,6 +321,10 @@
       <button data-view="day">Day</button>
     </div>
     <button class="btn primary header-add" id="addActivityBtn">+ Activity</button>
+  </div>
+
+  <div class="person-tabs-wrap">
+    <div class="person-tabs" id="personTabs"></div>
   </div>
 
   <div class="layout">
@@ -417,7 +430,8 @@
     cursor: startOfDay(new Date()),
     editingMemberId: null,
     notifiedKeys: {},
-    dbErr: false
+    dbErr: false,
+    memberFilter: ""
   };
 
   function uid(){ return Math.random().toString(36).slice(2,10) + Date.now().toString(36); }
@@ -520,10 +534,23 @@
   function renderAll(){
     renderMembers();
     renderGroupColors();
+    renderPersonTabs();
     renderUpcoming();
     renderWishlist();
     renderMain();
     renderDatalists();
+  }
+
+  function renderPersonTabs(){
+    var wrap = document.getElementById("personTabs");
+    var html = '<button type="button" class="person-tab '+(state.memberFilter===""?"active":"")+'" data-filter="">All</button>';
+    html += state.members.map(function(m){
+      var c = swatch(m.color);
+      var active = state.memberFilter===m.id;
+      return '<button type="button" class="person-tab '+(active?"active":"")+'" style="--tab-c:'+c.dot+';--tab-bg:'+c.bg+'" data-filter="'+m.id+'">'+
+        '<span class="dot" style="background:'+c.dot+'"></span>'+escapeHtml(m.name)+'</button>';
+    }).join("");
+    wrap.innerHTML = html;
   }
 
   function renderMembers(){
@@ -593,7 +620,7 @@
     var wrap = document.getElementById("upcomingList");
     var now = new Date();
     var items = state.activities.filter(function(a){
-      return a.status==="planned" && a.date && a.startTime;
+      return a.status==="planned" && a.date && a.startTime && matchesFilter(a);
     }).map(function(a){
       var dt = new Date(a.date+"T"+a.startTime);
       return {a:a, dt:dt};
@@ -623,7 +650,7 @@
 
   function renderWishlist(){
     var wrap = document.getElementById("wishlistList");
-    var items = state.activities.filter(function(a){ return a.status==="wishlist"; });
+    var items = state.activities.filter(function(a){ return a.status==="wishlist" && matchesFilter(a); });
     if (items.length===0){
       wrap.innerHTML = '<div class="empty-hint">No ideas parked yet.</div>';
       return;
@@ -647,8 +674,12 @@
     document.getElementById("locationSuggestions").innerHTML = Array.from(locs).map(function(t){ return '<option value="'+escapeHtml(t)+'">'; }).join("");
   }
 
+  function matchesFilter(a){
+    return !state.memberFilter || (a.participantIds||[]).indexOf(state.memberFilter)>=0;
+  }
+
   function activitiesOn(dateKey){
-    return state.activities.filter(function(a){ return a.status==="planned" && a.date===dateKey; })
+    return state.activities.filter(function(a){ return a.status==="planned" && a.date===dateKey && matchesFilter(a); })
       .sort(function(a,b){ return (a.startTime||"99:99").localeCompare(b.startTime||"99:99"); });
   }
 
@@ -685,8 +716,7 @@
       var isToday = isSameDay(d,today);
       var acts = activitiesOn(key);
       var maxShow = 3;
-      var dayComplete = acts.length>0 && acts.every(function(a){ return a.outcome==="finished"; });
-      html += '<div class="month-cell '+(other?"other":"")+' '+(isToday?"today":"")+' '+(dayComplete?"day-complete":"")+'" data-date="'+key+'">';
+      html += '<div class="month-cell '+(other?"other":"")+' '+(isToday?"today":"")+'" data-date="'+key+'">';
       html += '<div class="num">'+d.getDate()+'</div>';
       acts.slice(0,maxShow).forEach(function(a){
         var chipCls = 'chip'+(a.outcome==="finished"?' chip-finished':'')+(a.outcome==="absent"?' chip-absent':'');
@@ -761,7 +791,7 @@
     draft = existing ? JSON.parse(JSON.stringify(existing)) : {
       id: null, title:"", status: wishlist?"wishlist":"planned",
       date: presetDate || (wishlist ? "" : fmtDateKey(state.cursor)),
-      startTime:"", endTime:"", participantIds:[], location:"", remarks:"", reminders:[],
+      startTime:"", endTime:"", participantIds: state.memberFilter?[state.memberFilter]:[], location:"", remarks:"", reminders:[],
       repeatFreq:"none", repeatEndMode:"until", repeatCount:6, repeatUntil:""
     };
     renderActivityModal();
@@ -1104,6 +1134,11 @@
   });
 
   // Members
+  document.getElementById("personTabs").addEventListener("click", function(e){
+    var b = e.target.closest("[data-filter]"); if(!b) return;
+    state.memberFilter = b.dataset.filter;
+    renderPersonTabs(); renderUpcoming(); renderWishlist(); renderMain();
+  });
   document.getElementById("addMemberBtn").onclick = function(){ state.editingMemberId="__new__"; renderMembers(); };
   document.getElementById("memberList").addEventListener("click", function(e){
     var row = e.target.closest(".member-row"); if(!row) return;
@@ -1142,6 +1177,7 @@
   });
   function removeMember(id){
     if (!db) return;
+    if (state.memberFilter===id) state.memberFilter = "";
     db.collection("members").doc(id).delete().catch(function(e){ toast("Couldn't delete: "+e.message); });
     db.collection("activities").where("participantIds","array-contains", id).get().then(function(snap){
       snap.docs.forEach(function(d){
