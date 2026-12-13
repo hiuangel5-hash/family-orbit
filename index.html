@@ -8,13 +8,14 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#3E6259">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A7%AD%3C/text%3E%3C/svg%3E">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%233E6259'/%3E%3Ctext x='50' y='68' font-size='58' text-anchor='middle'%3E%F0%9F%A7%AD%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-messaging.js"></script>
 <style>
   :root{
     --bg:#FAF6F0; --surface:#FFFFFF; --surface-alt:#F1EAE0; --surface-raised:#FFFFFF;
@@ -172,7 +173,10 @@
   .upcoming-item .t{font-weight:700; font-size:13.5px;}
   .empty-hint{color:var(--ink-faint); font-size:12.5px; padding:6px 2px;}
 
-  .notif-btn{width:100%; justify-content:center; margin-bottom:14px;}
+  .notif-btn{width:100%; justify-content:center;}
+  #notifBox .hint{margin-bottom:0;}
+  .device-pick{margin-top:10px;}
+  .device-pick select{width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:9px; background:var(--surface); color:var(--ink);}
 
   .wish-card{
     background:var(--surface-alt); border-radius:12px; padding:10px 11px; margin-bottom:8px; cursor:pointer;
@@ -296,6 +300,27 @@
   }
   @media (max-width:900px){ .fab{display:flex; align-items:center; justify-content:center;} .header-add{display:none;} }
 
+  /* school breaks */
+  .month-cell.in-break{background:color-mix(in srgb, #DDA426 13%, var(--surface));}
+  .month-cell.in-break.other{background:color-mix(in srgb, #DDA426 9%, var(--bg));}
+  .break-label{font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-soft); margin-top:-2px; line-height:1.2;}
+  .agenda-col .break-tag{font-size:11px; font-weight:800; color:var(--ink-soft); background:color-mix(in srgb, #DDA426 18%, var(--surface)); border-radius:8px; padding:4px 8px; margin-bottom:8px;}
+  .chip.chip-paused{opacity:.55;}
+  .chip.chip-paused .txt{text-decoration:line-through;}
+  .act-card.act-paused{opacity:.62; border-style:dashed;}
+  .act-card.act-paused .title{text-decoration:line-through;}
+  .break-item{padding:8px; border-radius:10px; cursor:pointer;}
+  .break-item:hover{background:var(--surface-alt);}
+  .break-item + .break-item{border-top:1px solid var(--border-soft);}
+  .break-item .t{font-weight:700; font-size:13.5px;}
+  .break-item .meta{font-size:11.5px; color:var(--ink-faint); font-weight:600; margin-top:2px;}
+  .break-item.past{opacity:.55;}
+  .break-opts{display:flex; flex-direction:column; gap:2px; max-height:230px; overflow:auto; border:1px solid var(--border); border-radius:10px; padding:6px;}
+  .break-opt{display:flex; gap:9px; align-items:flex-start; padding:6px 4px; font-size:13px; cursor:pointer;}
+  .break-opt em{font-style:normal; color:var(--ink-faint); font-weight:600;}
+  .break-opt small{color:var(--ink-faint); font-weight:600; display:block;}
+  .mini-actions{display:flex; gap:8px; margin-top:6px;}
+
   .scroll-x{overflow-x:auto;}
   [hidden]{display:none !important;}
 </style>
@@ -330,7 +355,14 @@
   <div class="layout">
     <aside class="sidebar">
       <div class="side-section">
-        <button class="btn notif-btn" id="notifBtn">🔔 Enable reminders</button>
+        <div id="notifBox">
+          <button class="btn notif-btn" id="notifBtn">🔔 Enable reminders</button>
+          <div class="hint" id="notifHint" hidden></div>
+          <div class="device-pick field" id="devicePick" hidden>
+            <label for="deviceMember">This device gets reminders for</label>
+            <select id="deviceMember"></select>
+          </div>
+        </div>
       </div>
 
       <div class="side-section">
@@ -342,6 +374,11 @@
         <div class="side-h"><h2>Family</h2><button class="icon-btn" id="addMemberBtn" aria-label="Add family member">+</button></div>
         <div id="memberList"></div>
         <div id="memberEditSlot"></div>
+      </div>
+
+      <div class="side-section">
+        <div class="side-h"><h2>School breaks</h2><button class="icon-btn" id="addBreakBtn" aria-label="Add school break">+</button></div>
+        <div id="breakList"></div>
       </div>
 
       <div class="side-section">
@@ -389,6 +426,10 @@
     appId: "1:404972770546:web:8cb2283db5faa6363d6c6b"
   };
 
+  // Web Push key for phone/desktop push reminders (public value, safe to commit).
+  // Firebase console → Project settings → Cloud Messaging → Web Push certificates → Generate key pair.
+  var VAPID_KEY = "";
+
   // ---------------- Palette ----------------
   var PALETTE = [
     {key:"coral",  name:"Coral",  light:{bg:"#F3D9CE",fg:"#7A2E12",dot:"#E8734A"}, dark:{bg:"#4A2A1E",fg:"#F6C7AE",dot:"#F0916A"}},
@@ -431,7 +472,8 @@
     editingMemberId: null,
     notifiedKeys: {},
     dbErr: false,
-    memberFilter: ""
+    memberFilter: "",
+    breaks: []
   };
 
   function uid(){ return Math.random().toString(36).slice(2,10) + Date.now().toString(36); }
@@ -513,12 +555,20 @@
     unsub.push(db.collection("members").orderBy("order","asc").onSnapshot(function(snap){
       state.members = snap.docs.map(function(d){ var v=d.data(); return {id:d.id,name:v.name,color:v.color,isKid:!!v.isKid,order:v.order||0}; });
       renderAll();
+      renderDevicePick();
     }, function(e){ console.error("members", e); }));
 
     unsub.push(db.collection("activities").orderBy("date","asc").onSnapshot(function(snap){
       state.activities = snap.docs.map(function(d){ var v=d.data(); return Object.assign({id:d.id}, v); });
       renderAll();
     }, function(e){ console.error("activities", e); }));
+
+    unsub.push(db.collection("breaks").orderBy("startDate","asc").onSnapshot(function(snap){
+      state.breaks = snap.docs.map(function(d){ var v=d.data(); return {id:d.id, name:v.name||"School break", startDate:v.startDate||"", endDate:v.endDate||"", continueKeys:v.continueKeys||[]}; });
+      renderAll();
+    }, function(e){ console.error("breaks", e); }));
+
+    registerPush();
 
     unsub.push(db.doc("settings/colors").onSnapshot(function(snap){
       if (snap.exists){
@@ -537,6 +587,7 @@
     renderPersonTabs();
     renderUpcoming();
     renderWishlist();
+    renderBreaks();
     renderMain();
     renderDatalists();
   }
@@ -620,7 +671,7 @@
     var wrap = document.getElementById("upcomingList");
     var now = new Date();
     var items = state.activities.filter(function(a){
-      return a.status==="planned" && a.date && a.startTime && matchesFilter(a);
+      return a.status==="planned" && a.date && a.startTime && matchesFilter(a) && !pausedBy(a);
     }).map(function(a){
       var dt = new Date(a.date+"T"+a.startTime);
       return {a:a, dt:dt};
@@ -678,6 +729,115 @@
     return !state.memberFilter || (a.participantIds||[]).indexOf(state.memberFilter)>=0;
   }
 
+  // ---------- School breaks ----------
+  // An activity is "paused" when its date falls inside a break and it isn't ticked as "still going on".
+  // Nothing is changed in the activity itself, so editing/removing a break instantly restores everything.
+  function actKey(a){ return (a.title||"").trim().toLowerCase()+"|"+(a.participantIds||[]).slice().sort().join(","); }
+  function breakOn(dateKey){
+    return state.breaks.find(function(b){ return b.startDate && b.endDate && b.startDate<=dateKey && dateKey<=b.endDate; }) || null;
+  }
+  function pausedBy(a){
+    if (a.status!=="planned" || !a.date) return null;
+    var k = actKey(a);
+    return state.breaks.find(function(b){
+      return b.startDate && b.endDate && b.startDate<=a.date && a.date<=b.endDate && b.continueKeys.indexOf(k)<0;
+    }) || null;
+  }
+  function fmtShortDate(key){ var d=parseDateKey(key); return d.getDate()+" "+MONTHS[d.getMonth()].slice(0,3); }
+
+  function renderBreaks(){
+    var wrap = document.getElementById("breakList");
+    if (!state.breaks.length){ wrap.innerHTML = '<div class="empty-hint">No breaks set. Add holidays to pause activities.</div>'; return; }
+    var today = fmtDateKey(new Date());
+    wrap.innerHTML = state.breaks.map(function(b){
+      var n = b.continueKeys.length;
+      return '<div class="break-item '+(b.endDate<today?"past":"")+'" data-break-id="'+b.id+'">'+
+        '<div class="t">🏖 '+escapeHtml(b.name)+'</div>'+
+        '<div class="meta tabular">'+fmtShortDate(b.startDate)+' – '+fmtShortDate(b.endDate)+(n?' · '+n+' still going on':' · everything paused')+'</div></div>';
+    }).join("");
+  }
+
+  var breakDraft = null;
+  function openBreakModal(existing){
+    breakDraft = existing ? {id:existing.id, name:existing.name, startDate:existing.startDate, endDate:existing.endDate, continueKeys:existing.continueKeys.slice()}
+                          : {id:null, name:"", startDate:"", endDate:"", continueKeys:[]};
+    renderBreakModal();
+    openOverlay();
+  }
+  function breakOptions(b){
+    var map = {};
+    state.activities.forEach(function(a){
+      if (a.status!=="planned" || !a.title) return;
+      var k = actKey(a);
+      var o = map[k] || (map[k] = {key:k, title:a.title.trim(), people:labelFor(a.participantIds), count:0});
+      if (b.startDate && b.endDate && a.date>=b.startDate && a.date<=b.endDate) o.count++;
+    });
+    return Object.keys(map).map(function(k){ return map[k]; }).sort(function(x,y){
+      return ((y.count>0)-(x.count>0)) || x.title.localeCompare(y.title) || x.people.localeCompare(y.people);
+    });
+  }
+  function syncBreakDraft(){
+    breakDraft.name = val("bName", breakDraft.name);
+    breakDraft.startDate = val("bStart", breakDraft.startDate);
+    breakDraft.endDate = val("bEnd", breakDraft.endDate);
+    var boxes = modalBody.querySelectorAll("[data-bkey]");
+    if (boxes.length){
+      breakDraft.continueKeys = [];
+      boxes.forEach(function(cb){ if (cb.checked) breakDraft.continueKeys.push(cb.dataset.bkey); });
+    }
+  }
+  function renderBreakModal(){
+    var b = breakDraft, isNew = !b.id, opts = breakOptions(b);
+    var haveRange = b.startDate && b.endDate;
+    var list = opts.length ? opts.map(function(o){
+      return '<label class="break-opt"><input type="checkbox" data-bkey="'+escapeHtml(o.key)+'" '+(b.continueKeys.indexOf(o.key)>=0?"checked":"")+' />'+
+        '<span><b>'+escapeHtml(o.title)+'</b> <em>'+escapeHtml(o.people)+'</em>'+
+        (haveRange ? '<small>'+(o.count ? o.count+' in these dates' : 'none in these dates')+'</small>' : '')+'</span></label>';
+    }).join("") : '<div class="hint" style="padding:6px;">No activities on the calendar yet.</div>';
+    modalBody.innerHTML =
+      '<div class="modal-head"><h2>'+(isNew?"New school break":"Edit school break")+'</h2><button class="icon-btn" id="modalClose">✕</button></div>'+
+      '<div class="field"><label>Name</label><input type="text" id="bName" list="breakNames" placeholder="e.g. Winter break" value="'+escapeHtml(b.name)+'" />'+
+        '<datalist id="breakNames"><option value="Christmas break"><option value="Winter break"><option value="Spring break"><option value="Easter break"><option value="Summer break"><option value="All Saints break"></datalist></div>'+
+      '<div class="grid2 field" style="margin-bottom:0">'+
+        '<div class="field"><label>First day off</label><input type="date" id="bStart" value="'+b.startDate+'" /></div>'+
+        '<div class="field"><label>Last day off</label><input type="date" id="bEnd" min="'+b.startDate+'" value="'+b.endDate+'" /></div>'+
+      '</div>'+
+      '<div class="field"><label>Still going on during the break</label>'+
+        '<div class="break-opts">'+list+'</div>'+
+        '<div class="mini-actions"><button type="button" class="btn small" id="bNone">None</button><button type="button" class="btn small" id="bAll">All</button></div>'+
+        '<div class="hint">Anything not ticked is paused in these dates: greyed out, crossed out and no reminders. Nothing is deleted — remove the break to bring it all back.</div>'+
+      '</div>'+
+      '<div class="modal-actions">'+
+        (isNew ? "" : '<button class="btn danger" id="bDelete">Delete break</button>')+
+        '<button class="btn primary" id="bSave">'+(isNew?"Add break":"Save changes")+'</button>'+
+      '</div>';
+    document.getElementById("modalClose").onclick = closeOverlay;
+    ["bStart","bEnd"].forEach(function(id){
+      document.getElementById(id).addEventListener("change", function(){ syncBreakDraft(); renderBreakModal(); });
+    });
+    document.getElementById("bNone").onclick = function(){ syncBreakDraft(); breakDraft.continueKeys = []; renderBreakModal(); };
+    document.getElementById("bAll").onclick = function(){ syncBreakDraft(); breakDraft.continueKeys = breakOptions(breakDraft).map(function(o){ return o.key; }); renderBreakModal(); };
+    var del = document.getElementById("bDelete");
+    if (del) del.onclick = function(){
+      if (confirm("Delete this break? Paused activities will go back to normal.")){
+        if (db) db.collection("breaks").doc(breakDraft.id).delete().catch(function(e){ toast("Couldn't delete: "+e.message); });
+        closeOverlay();
+      }
+    };
+    document.getElementById("bSave").onclick = saveBreak;
+  }
+  function saveBreak(){
+    syncBreakDraft();
+    var b = breakDraft;
+    if (!b.startDate || !b.endDate){ toast("Pick the first and last day of the break."); return; }
+    if (b.endDate < b.startDate){ toast("The last day should be on or after the first day."); return; }
+    if (!db){ toast("Not connected — open the published link to save."); return; }
+    var body = {name:(b.name||"").trim()||"School break", startDate:b.startDate, endDate:b.endDate, continueKeys:b.continueKeys, updatedAt:Date.now()};
+    var p = b.id ? db.collection("breaks").doc(b.id).update(body) : db.collection("breaks").add(Object.assign(body,{createdAt:Date.now()}));
+    p.catch(function(e){ toast("Couldn't save: "+e.message); });
+    closeOverlay();
+  }
+
   function activitiesOn(dateKey){
     return state.activities.filter(function(a){ return a.status==="planned" && a.date===dateKey && matchesFilter(a); })
       .sort(function(a,b){ return (a.startTime||"99:99").localeCompare(b.startTime||"99:99"); });
@@ -716,10 +876,12 @@
       var isToday = isSameDay(d,today);
       var acts = activitiesOn(key);
       var maxShow = 3;
-      html += '<div class="month-cell '+(other?"other":"")+' '+(isToday?"today":"")+'" data-date="'+key+'">';
+      var br = breakOn(key);
+      html += '<div class="month-cell '+(other?"other":"")+' '+(isToday?"today":"")+(br?" in-break":"")+'" data-date="'+key+'">';
       html += '<div class="num">'+d.getDate()+'</div>';
+      if (br && (key===br.startDate || i%7===0)) html += '<div class="break-label">🏖 '+escapeHtml(br.name)+'</div>';
       acts.slice(0,maxShow).forEach(function(a){
-        var chipCls = 'chip'+(a.outcome==="finished"?' chip-finished':'')+(a.outcome==="absent"?' chip-absent':'');
+        var chipCls = 'chip'+(a.outcome==="finished"?' chip-finished':'')+(a.outcome==="absent"?' chip-absent':'')+(pausedBy(a)?' chip-paused':'');
         html += '<button class="'+chipCls+'" data-actid="'+a.id+'">'+badgeFor(a.participantIds,10)+'<span class="txt">'+(a.startTime?fmtTime(a.startTime)+" ":"")+escapeHtml(a.title)+'</span></button>';
       });
       if (acts.length>maxShow) html += '<div class="more-link">+'+(acts.length-maxShow)+' more</div>';
@@ -739,6 +901,8 @@
       var isToday = isSameDay(d,today);
       html += '<div class="agenda-col">';
       html += '<div class="agenda-col-head '+(isToday?"today":"")+'"><span class="dow">'+WEEKDAYS[(d.getDay()+6)%7]+'</span><span class="dnum">'+d.getDate()+'</span></div>';
+      var brk = breakOn(key);
+      if (brk) html += '<div class="break-tag">🏖 '+escapeHtml(brk.name)+'</div>';
       if (acts.length===0){ html += '<div class="agenda-empty">Nothing planned</div>'; }
       acts.forEach(function(a){ html += actCardHtml(a); });
       html += '</div>';
@@ -762,7 +926,9 @@
     if (a.reminders && a.reminders.length) sub.push("🔔");
     if (a.seriesId) sub.push("🔁");
     var outcome = a.outcome||"none";
-    var cardCls = 'act-card'+(outcome==="finished"?' act-finished':'')+(outcome==="absent"?' act-absent':'');
+    var pb = pausedBy(a);
+    if (pb) sub.unshift("⏸ On break");
+    var cardCls = 'act-card'+(outcome==="finished"?' act-finished':'')+(outcome==="absent"?' act-absent':'')+(pb?' act-paused':'');
     var outcomeActions =
       '<div class="outcome-actions">'+
         '<button type="button" class="outcome-btn '+(outcome==="finished"?"active-finished":"")+'" data-outcome-act="'+a.id+'" data-outcome-set="finished" title="Mark finished" aria-label="Mark finished">✓</button>'+
@@ -796,6 +962,57 @@
     };
     renderActivityModal();
     openOverlay();
+  }
+
+  // ---------- Autofill from earlier activities with the same name ----------
+  var AUTO_FIELDS = ["location","remarks","startTime","endTime","reminders"];
+  function findTemplate(title, ids){
+    var t = (title||"").trim().toLowerCase(); if (!t) return null;
+    var pool = state.activities.filter(function(a){ return a.title && a.title.trim().toLowerCase()===t; });
+    if (!pool.length) return null;
+    pool.sort(function(x,y){ return (y.updatedAt||y.createdAt||0)-(x.updatedAt||x.createdAt||0); });
+    if (ids && ids.length){
+      var exact = pool.filter(function(a){ return sameSet(a.participantIds||[], ids); });
+      if (exact.length) return exact[0];
+      var overlap = pool.filter(function(a){ return (a.participantIds||[]).some(function(id){ return ids.indexOf(id)>=0; }); });
+      if (overlap.length) return overlap[0];
+    }
+    return pool[0];
+  }
+  // Fills only boxes that are empty (or were auto-filled earlier and not touched since). Returns true if a match was found.
+  function applyTemplate(){
+    if (!draft || draft.id) return false;
+    draft._auto = draft._auto || {};
+    var tpl = findTemplate(draft.title, draft.participantIds);
+    var fields = draft.status==="wishlist" ? ["location","remarks"] : AUTO_FIELDS;
+    fields.forEach(function(f){
+      var isList = f==="reminders";
+      var empty = isList ? !draft.reminders.length : !draft[f];
+      if (!tpl){
+        if (draft._auto[f]){ draft[f] = isList ? [] : ""; delete draft._auto[f]; }
+        return;
+      }
+      if (empty || draft._auto[f]){
+        var v = tpl[f];
+        draft[f] = isList ? (v||[]).slice() : (v||"");
+        if (isList ? draft[f].length : draft[f]) draft._auto[f] = true; else delete draft._auto[f];
+      }
+    });
+    var any = Object.keys(draft._auto).length>0;
+    draft._autoNote = (tpl && any) ? "✨ Filled in from your last “"+tpl.title.trim()+"”"+(tpl.participantIds&&tpl.participantIds.length?" ("+labelFor(tpl.participantIds)+")":"")+" — change anything you like." : "";
+    return !!tpl;
+  }
+  function setVal(id, v){ var el=document.getElementById(id); if (el) el.value = v||""; }
+  function pushDraftToDom(){
+    setVal("fLoc", draft.location); setVal("fRemarks", draft.remarks); setVal("fStart", draft.startTime); setVal("fEnd", draft.endTime);
+    modalBody.querySelectorAll("[data-remind]").forEach(function(cb){ cb.checked = draft.reminders.indexOf(parseInt(cb.dataset.remind,10))>=0; });
+    var rf = document.getElementById("fReminderField"); if (rf) rf.hidden = !(draft.status==="planned" && draft.date && draft.startTime);
+    var note = document.getElementById("fAutoNote"); if (note){ note.textContent = draft._autoNote||""; note.hidden = !draft._autoNote; }
+  }
+  function clearAuto(field){
+    if (!draft || !draft._auto) return;
+    delete draft._auto[field];
+    if (!Object.keys(draft._auto).length){ draft._autoNote = ""; var note=document.getElementById("fAutoNote"); if (note){ note.hidden = true; } }
   }
 
   var REPEAT_FREQS = [["none","Does not repeat"],["daily","Daily"],["weekly","Weekly"],["biweekly","Every 2 weeks"],["monthly","Monthly"]];
@@ -849,7 +1066,10 @@
         '<button type="button" data-status="planned" class="'+(draft.status==="planned"?"active":"")+'">On calendar</button>'+
         '<button type="button" data-status="wishlist" class="'+(draft.status==="wishlist"?"active":"")+'">Wishlist idea</button>'+
       '</div>'+
-      '<div class="field"><label>Activity</label><input type="text" id="fTitle" list="titleSuggestions" placeholder="e.g. Football practice" value="'+escapeHtml(draft.title)+'" /></div>'+
+      '<div class="field"><label>Activity</label><input type="text" id="fTitle" list="titleSuggestions" placeholder="e.g. Football practice" value="'+escapeHtml(draft.title)+'" />'+
+        '<div class="hint" id="fAutoNote" '+(draft._autoNote?"":"hidden")+'>'+escapeHtml(draft._autoNote||"")+'</div>'+
+        (function(){ var pb = draft.id ? pausedBy(draft) : null; return pb ? '<div class="hint">⏸ Paused by “'+escapeHtml(pb.name)+'” — no reminders on this date.</div>' : ""; })()+
+      '</div>'+
       '<div class="grid2 field" style="margin-bottom:0">'+
         '<div class="field"><label>Date'+(draft.status==="wishlist"?" (optional)":"")+'</label><input type="date" id="fDate" value="'+draft.date+'" /></div>'+
         '<div class="field"><label>Start time</label><input type="time" id="fStart" value="'+draft.startTime+'" /></div>'+
@@ -862,7 +1082,7 @@
       '<div class="field"><label>Location</label><input type="text" id="fLoc" list="locationSuggestions" placeholder="e.g. Stade municipal" value="'+escapeHtml(draft.location)+'" /></div>'+
       '<div class="field"><label>Remarks — what to bring</label><textarea id="fRemarks" rows="2" placeholder="e.g. cleats, water bottle, 5€ for snack">'+escapeHtml(draft.remarks)+'</textarea></div>'+
       '<div class="field" id="fReminderField" '+(showReminders?"":"hidden")+'><label>Remind me before</label><div class="reminder-opts">'+reminderHtml+'</div>'+
-        '<div class="hint">Notifications fire while Family Orbit is open on a device.</div></div>'+
+        '<div class="hint">Sent to devices that turned on reminders (see the sidebar).</div></div>'+
       '<div class="modal-actions">'+
         (isNew ? "" : '<button class="btn danger" id="fDelete">Delete</button>')+
         '<button class="btn primary" id="fSave">'+(isNew?(draft.status==="wishlist"?"Add to wishlist":"Add activity"):"Save changes")+'</button>'+
@@ -878,9 +1098,16 @@
         var id = b.dataset.mid;
         var idx = draft.participantIds.indexOf(id);
         if (idx>=0) draft.participantIds.splice(idx,1); else draft.participantIds.push(id);
+        applyTemplate();
         renderActivityModal();
       };
     });
+    var titleEl = document.getElementById("fTitle");
+    if (!draft.id) titleEl.addEventListener("input", function(){ syncDraftFromForm(); applyTemplate(); pushDraftToDom(); });
+    [["fLoc","location"],["fRemarks","remarks"],["fStart","startTime"],["fEnd","endTime"]].forEach(function(p){
+      var el = document.getElementById(p[0]); if (el) el.addEventListener("input", function(){ clearAuto(p[1]); });
+    });
+    modalBody.querySelectorAll("[data-remind]").forEach(function(cb){ cb.addEventListener("change", function(){ clearAuto("reminders"); }); });
     var dateEl = document.getElementById("fDate"), startEl = document.getElementById("fStart");
     [dateEl,startEl].forEach(function(el){ el.addEventListener("change", function(){ syncDraftFromForm(); renderActivityModal(); }); });
     var del = document.getElementById("fDelete");
@@ -911,6 +1138,8 @@
     if (countEl) draft.repeatCount = parseInt(countEl.value,10) || 2;
     var untilEl = document.getElementById("fRepeatUntil");
     if (untilEl) draft.repeatUntil = untilEl.value;
+    var rem = modalBody.querySelectorAll("[data-remind]");
+    if (rem.length){ draft.reminders = []; rem.forEach(function(cb){ if (cb.checked) draft.reminders.push(parseInt(cb.dataset.remind,10)); }); }
   }
   function val(id, fallback){ var el=document.getElementById(id); return el ? el.value : fallback; }
 
@@ -1042,7 +1271,7 @@
 
   // ---------------- Overlay helpers ----------------
   function openOverlay(){ modalOverlay.classList.add("open"); }
-  function closeOverlay(){ modalOverlay.classList.remove("open"); draft=null; pendingEditBody=null; }
+  function closeOverlay(){ modalOverlay.classList.remove("open"); draft=null; pendingEditBody=null; breakDraft=null; }
   modalOverlay.addEventListener("click", function(e){ if (e.target===modalOverlay) closeOverlay(); });
 
   // ---------------- Toasts ----------------
@@ -1055,21 +1284,97 @@
   }
 
   // ---------------- Notifications / reminders ----------------
+  // Two layers:
+  //  1) Push (works with the app closed): this device registers an FCM token in Firestore ("devices");
+  //     a scheduled GitHub Action sends the reminders. Needs VAPID_KEY above.
+  //  2) Fallback: while the page is open, checkReminders() below shows a notification/toast itself.
+  var push = {active:false, token:null};
+  function lsGet(k){ try{ return localStorage.getItem(k)||""; }catch(e){ return ""; } }
+  function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+  var deviceId = lsGet("fo_device") || uid();
+  lsSet("fo_device", deviceId);
+
+  function iosNeedsInstall(){
+    var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
+    var standalone = navigator.standalone || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    return ios && !standalone;
+  }
+  function pushSupported(){
+    return !!(VAPID_KEY && window.firebase && firebase.messaging && firebase.messaging.isSupported && firebase.messaging.isSupported() &&
+      "serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
+  }
+  function setHint(t){ var h=document.getElementById("notifHint"); h.textContent=t||""; h.hidden=!t; }
+
   function updateNotifBtn(){
     var btn = document.getElementById("notifBtn");
-    if (!("Notification" in window)){ btn.textContent = "🔔 Reminders not supported here"; btn.disabled = true; return; }
-    if (Notification.permission==="granted"){ btn.textContent = "🔔 Reminders enabled"; btn.disabled = true; }
-    else if (Notification.permission==="denied"){ btn.textContent = "🔔 Notifications blocked"; btn.disabled = true; }
-    else { btn.textContent = "🔔 Enable reminders"; btn.disabled = false; }
+    btn.disabled = false; setHint("");
+    if (iosNeedsInstall()){
+      btn.textContent = "📲 Add to Home Screen for reminders";
+      setHint("On iPhone/iPad: tap Share → \"Add to Home Screen\", then open Family Orbit from that icon and enable reminders there.");
+    }
+    else if (!("Notification" in window)){ btn.textContent = "🔔 Reminders not supported here"; btn.disabled = true; }
+    else if (Notification.permission==="denied"){
+      btn.textContent = "🔔 Notifications blocked"; btn.disabled = true;
+      setHint("Allow notifications for this site in your browser/phone settings, then reload.");
+    }
+    else if (Notification.permission==="granted"){
+      if (push.active){ btn.textContent = "🔔 Push reminders on"; btn.disabled = true; setHint("You'll get reminders even when this page is closed."); }
+      else if (pushSupported()){ btn.textContent = "🔔 Finish enabling push"; }
+      else { btn.textContent = "🔔 Reminders on (while page is open)"; btn.disabled = true; }
+    }
+    else { btn.textContent = "🔔 Enable reminders"; }
+    renderDevicePick();
   }
+  function renderDevicePick(){
+    var box = document.getElementById("devicePick");
+    box.hidden = !push.active;
+    if (!push.active) return;
+    var sel = document.getElementById("deviceMember");
+    var cur = lsGet("fo_member");
+    if (cur && !memberById(cur)) cur = "";
+    sel.innerHTML = '<option value="">Everyone</option>' + state.members.map(function(m){
+      return '<option value="'+m.id+'" '+(m.id===cur?"selected":"")+'>'+escapeHtml(m.name)+'</option>';
+    }).join("");
+  }
+  document.getElementById("deviceMember").addEventListener("change", function(e){
+    lsSet("fo_member", e.target.value);
+    if (db) db.collection("devices").doc(deviceId).set({memberId: e.target.value, updatedAt: Date.now()}, {merge:true})
+      .then(function(){ toast("Saved — this device now gets "+(e.target.value?"only "+memberById(e.target.value).name+"'s":"everyone's")+" reminders."); })
+      .catch(function(err){ toast("Couldn't save: "+err.message); });
+  });
+
+  async function registerPush(){
+    if (!db || !pushSupported() || Notification.permission!=="granted") return;
+    try{
+      await navigator.serviceWorker.register("firebase-messaging-sw.js");
+      var reg = await navigator.serviceWorker.ready;
+      var token = await firebase.messaging().getToken({vapidKey: VAPID_KEY, serviceWorkerRegistration: reg});
+      if (!token) throw new Error("No push token returned");
+      var cur = lsGet("fo_member");
+      await db.collection("devices").doc(deviceId).set({
+        token: token, memberId: (cur && memberById(cur)) ? cur : "", ua: navigator.userAgent.slice(0,160), updatedAt: Date.now()
+      }, {merge:true});
+      push.active = true; push.token = token;
+    }catch(e){
+      console.error("push registration", e);
+      push.active = false;
+      toast("Couldn't turn on push reminders on this device.");
+    }
+    updateNotifBtn();
+  }
+
   document.getElementById("notifBtn").addEventListener("click", function(){
-    if ("Notification" in window) Notification.requestPermission().then(updateNotifBtn);
+    if (iosNeedsInstall()) return;
+    if (!("Notification" in window)) return;
+    if (Notification.permission==="granted"){ registerPush(); return; }
+    Notification.requestPermission().then(function(){ updateNotifBtn(); registerPush(); });
   });
 
   function checkReminders(){
     var now = new Date();
     state.activities.forEach(function(a){
       if (a.status!=="planned" || !a.date || !a.startTime || !a.reminders || !a.reminders.length) return;
+      if (a.outcome==="absent" || a.outcome==="finished" || pausedBy(a)) return;
       var start = new Date(a.date+"T"+a.startTime);
       var diffMin = (start-now)/60000;
       a.reminders.forEach(function(off){
@@ -1083,9 +1388,10 @@
     });
   }
   function fireReminder(a, off){
-    var body = off+" min · "+escapeHtml(labelFor(a.participantIds))+(a.location?" · "+a.location:"");
+    var body = off+" min · "+labelFor(a.participantIds)+(a.location?" · "+a.location:"");
     if (a.remarks) body += "\nBring: "+a.remarks;
-    if ("Notification" in window && Notification.permission==="granted"){
+    // With push on, the server-sent notification already covers this device, so only show an in-page toast.
+    if (!push.active && "Notification" in window && Notification.permission==="granted"){
       try{ new Notification(a.title, {body: body}); }catch(e){}
     }
     toast("⏰ "+a.title+" — "+off+" min");
@@ -1193,6 +1499,13 @@
     if (!db) return;
     var body = {}; body[key] = color;
     db.doc("settings/colors").set(Object.assign({}, state.settings, body)).catch(function(err){ toast("Couldn't save: "+err.message); });
+  });
+
+  // School breaks
+  document.getElementById("addBreakBtn").onclick = function(){ openBreakModal(null); };
+  document.getElementById("breakList").addEventListener("click", function(e){
+    var it = e.target.closest("[data-break-id]"); if (!it) return;
+    var b = state.breaks.find(function(x){ return x.id===it.dataset.breakId; }); if (b) openBreakModal(b);
   });
 
   // ---------------- Boot ----------------

@@ -1,0 +1,32 @@
+name: Send activity reminders
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"      # every 5 minutes (GitHub may run it a few minutes late)
+  workflow_dispatch:            # lets you press "Run workflow" manually to test
+
+# Never run two at once (avoids double notifications)
+concurrency:
+  group: reminders
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Send due reminders
+        run: node scripts/send-reminders.js
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TZ_NAME: Europe/Paris
+          APP_URL: https://hiuangel5-hash.github.io/family-orbit/

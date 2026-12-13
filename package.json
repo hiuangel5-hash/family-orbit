@@ -1,0 +1,14 @@
+{
+  "name": "family-orbit-reminders",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Scheduled push-reminder sender for Family Orbit (runs in GitHub Actions)",
+  "scripts": {
+    "send": "node scripts/send-reminders.js",
+    "test": "node scripts/send-reminders.test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  },
+  "engines": { "node": ">=20" }
+}
